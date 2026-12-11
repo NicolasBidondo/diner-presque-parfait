@@ -1,5 +1,5 @@
 // Garde l'application sur la tablette pour qu'elle marche sans internet.
-const VERSION = 'diner-v5';
+const VERSION = 'diner-v6';
 const FICHIERS = ['./', 'index.html', 'style.css', 'stockage.js', 'sauvegarde.js', 'app.js', 'passage.js', 'lecture.js', 'cartes-notes.pdf', 'voix.js', 'emission.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

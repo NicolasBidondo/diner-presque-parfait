@@ -129,6 +129,7 @@ async function reglages() {
       <button id="restaurer">📂 Reprendre une copie de secours</button>
       <input type="file" id="fichier" accept=".zip" class="cache">
     </div>
+    <div class="entete"><button id="vider" class="danger">🗑 Effacer les essais (toutes les vidéos et notes)</button></div>
     <p class="doux" id="place"></p>
   </div>`;
 
@@ -144,6 +145,17 @@ async function reglages() {
     aller('#/');
   };
   document.getElementById('tout').onclick = () => copier(null);
+  document.getElementById('vider').onclick = async () => {
+    const cles = await Stockage.cles();
+    if (!cles.length) return message('Il n’y a rien à effacer.');
+    if (!confirm(`Effacer les ${cles.length} vidéos et leurs notes ? C’est définitif.`)) return;
+    if (!confirm('Vraiment sûr ? À ne faire qu’après les essais, jamais pendant le séjour.')) return;
+    for (const cle of cles) await Stockage.effacer(cle);
+    config.anecdotes = ['', '', '', '', ''];
+    await Stockage.ecrireReglages(config);
+    await reglages();
+    message('Tout est effacé : prêt pour le 19 !');
+  };
   document.getElementById('essai').onclick = () => Voix.dire(Voix.REPLIQUES.essai[0]);
   const fichier = document.getElementById('fichier');
   document.getElementById('restaurer').onclick = () => fichier.click();
