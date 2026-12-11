@@ -1,6 +1,6 @@
 // Garde l'application sur la tablette pour qu'elle marche sans internet.
-const VERSION = 'diner-v7';
-const FICHIERS = ['./', 'index.html', 'style.css', 'stockage.js', 'sauvegarde.js', 'app.js', 'passage.js', 'lecture.js', 'cartes-notes.pdf', 'voix.js', 'emission.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const VERSION = 'diner-v8';
+const FICHIERS = ['./', 'index.html', 'style.css', 'stockage.js', 'sauvegarde.js', 'app.js', 'passage.js', 'lecture.js', 'direct.js', 'cartes-notes.pdf', 'voix.js', 'emission.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(async c => {

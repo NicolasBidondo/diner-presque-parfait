@@ -3,6 +3,7 @@ const CONFIG_DEPART = {
   equipes: [1, 2, 3, 4, 5].map(n => `Équipe ${n}`),
   membres: ['Capi · Sandrine · Élodie', 'Xan · Maïka · Iban', 'Christelle · Lorea · Dominique', 'Elena · Yohan B · Annie', 'Katixa · Yohan · Nicolas'],
   voix: true,
+  direct: false, // le père Noël réagit en direct (demande internet et deux clés)
   duree: 20, // secondes de réponse par question
   anecdotes: ['', '', '', '', ''], // petite phrase lue par la voix off, soir par soir
   ordre: [0, 1, 2, 3, 4], // équipe aux fourneaux, soir par soir
@@ -107,12 +108,22 @@ async function copier(soir) {
 
 async function reglages() {
   const verrou = (await Stockage.cles()).length > 0;
+  const cles = await Direct.lireCles();
   ecran.innerHTML = `<div class="page">
     <div class="entete"><button data-aller="#/">← Retour</button><h2>Réglages</h2></div>
     <label>Voix off<select id="voix"><option value="oui">Activée</option><option value="non" ${config.voix ? '' : 'selected'}>Coupée</option></select></label>
     <div class="entete"><button id="essai">🔊 Écouter la voix</button></div>
     <label>Temps de réponse par question<select id="duree">${[15, 20, 30].map(n => `<option value="${n}" ${config.duree === n ? 'selected' : ''}>${n} secondes</option>`).join('')}</select></label>
     <div class="entete"><a class="bouton" href="cartes-notes.pdf" download>🖨 Les 10 cartes de notes à imprimer</a></div>
+    <h3>🎅 Le père Noël en direct</h3>
+    <p class="doux">Après chaque réponse, il lance une pique sur ce que l’équipe vient de dire. Il faut internet et deux clés. Elles restent sur cette tablette.</p>
+    <label>Réactions en direct<select id="direct"><option value="non">Coupées</option><option value="oui" ${config.direct ? 'selected' : ''}>Activées</option></select></label>
+    <div class="grille">
+      <label>Clé ElevenLabs (il écoute et il parle)<input type="password" id="cle-parole" autocomplete="off" placeholder="${cles.parole ? '✓ Clé enregistrée' : 'Coller la clé ici'}"></label>
+      <label>Clé Anthropic (il trouve quoi dire)<input type="password" id="cle-texte" autocomplete="off" placeholder="${cles.texte ? '✓ Clé enregistrée' : 'Coller la clé ici'}"></label>
+    </div>
+    <div class="entete"><button id="essai-direct">🎙 Essayer : parlez 6 secondes</button><button id="oublier">Oublier les clés</button></div>
+    <p id="resultat-direct"></p>
     <h3>Les 5 équipes</h3>
     <div class="grille">${config.equipes.map((nom, i) => `<label>${html(nom)}<input data-membres="${i}" value="${html(config.membres[i])}"></label>`).join('')}</div>
     <h3>Qui cuisine quel soir ?</h3>
@@ -156,6 +167,30 @@ async function reglages() {
     await reglages();
     message('Tout est effacé : prêt pour le 19 !');
   };
+  // Les clés et l'interrupteur sont gardés dès la saisie, sans passer par « Enregistrer ».
+  const champ = id => document.getElementById(id);
+  document.getElementById('direct').onchange = async e => {
+    config.direct = e.target.value === 'oui';
+    await Stockage.ecrireReglages(config);
+    message(config.direct ? 'Le père Noël réagira en direct.' : 'Réactions en direct coupées.');
+  };
+  for (const [id, nom] of [['cle-parole', 'parole'], ['cle-texte', 'texte']]) {
+    champ(id).onchange = async () => {
+      const valeur = champ(id).value.trim();
+      if (!valeur) return;
+      await Stockage.ecrireCles({ ...(await Direct.lireCles()), [nom]: valeur });
+      champ(id).value = '';
+      champ(id).placeholder = '✓ Clé enregistrée';
+      message('Clé gardée sur la tablette.');
+    };
+  }
+  champ('oublier').onclick = async () => {
+    if (!confirm('Retirer les deux clés de cette tablette ?')) return;
+    await Stockage.ecrireCles(null);
+    champ('cle-parole').placeholder = champ('cle-texte').placeholder = 'Coller la clé ici';
+    message('Clés oubliées.');
+  };
+  champ('essai-direct').onclick = () => essayerDirect(champ('essai-direct'), champ('resultat-direct'));
   document.getElementById('essai').onclick = () => Voix.dire(Voix.REPLIQUES.essai[0]);
   const fichier = document.getElementById('fichier');
   document.getElementById('restaurer').onclick = () => fichier.click();
@@ -171,6 +206,34 @@ async function reglages() {
   const estimation = await navigator.storage?.estimate?.();
   const place = document.getElementById('place');
   if (estimation && place) place.textContent = `Place encore disponible pour les vidéos : environ ${((estimation.quota - estimation.usage) / 1e9).toFixed(1)} Go.`;
+}
+
+// Un essai complet (micro, écoute, réplique, voix), avec le temps qu'il a pris.
+async function essayerDirect(bouton, resultat) {
+  const empeche = await Direct.empechement();
+  if (empeche) return void (resultat.textContent = `Pas possible : ${empeche}.`);
+  bouton.disabled = true;
+  let flux;
+  try {
+    flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const stop = Direct.enregistrer(flux);
+    for (let reste = 6; reste > 0; reste--) {
+      resultat.textContent = `Parlez du repas… ${reste}`;
+      await new Promise(ok => setTimeout(ok, 1000));
+    }
+    const audio = await stop();
+    flux.getTracks().forEach(t => t.stop());
+    resultat.textContent = '🎅 Le père Noël réfléchit…';
+    const r = await Direct.reagir({ audio, question: 'Et le dessert, verdict ?', note: 7, jury: config.membres[0], cuisiniers: config.membres[1], potin: '' });
+    if (!resultat.isConnected) return;
+    resultat.innerHTML = `J’ai entendu : « ${html(r.entendu || 'rien')} »<br><b>${html(r.texte)}</b><br>Prêt en ${virgule(r.secondes)} secondes.`;
+    if (r.son) await Voix.dire(r.son);
+  } catch (e) {
+    resultat.textContent = `Raté : ${e.name === 'NotAllowedError' ? 'autorisez le micro' : e.message}.`;
+  } finally {
+    flux?.getTracks().forEach(t => t.stop());
+    bouton.disabled = false;
+  }
 }
 
 async function afficher() {

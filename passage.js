@@ -21,9 +21,13 @@ async function passage(s, j) {
   const voir = (sel, oui) => $(sel).classList.toggle('cache', !oui);
   let flux, camera, veille, parti = false;
   let regard = null, minuteur = null;
+  const arret = new AbortController(); // coupe la réaction en cours si on quitte
+  let panne = ''; // pourquoi le père Noël en direct n'a pas réagi
+  const empeche = config.direct ? await Direct.empechement() : '';
 
   nettoyage = () => {
     parti = true;
+    arret.abort();
     Voix.taire();
     clearTimeout(minuteur);
     clearTimeout(regard);
@@ -74,6 +78,7 @@ async function passage(s, j) {
   // Écran d'attente : on en profite pour vérifier que la caméra voit les cartes.
   $('.question').innerHTML = `<small>${html(config.equipes[j])}</small><b>${html(config.membres[j])}, installez-vous !</b>`;
   $('.aide').textContent = `${questions.length - q} questions, ${config.duree} secondes chacune. Pour noter, montrez votre carte à la caméra. Essayez maintenant !`;
+  if (empeche) $('.aide').textContent += ` (Le père Noël ne réagira pas en direct : ${empeche}.)`;
   voir('#partir', true);
   guetter(afficherLue);
 
@@ -88,8 +93,9 @@ async function passage(s, j) {
   };
 
   async function poser(question) {
-    let note = null;
+    let note = null, micro = null;
     const morceaux = [];
+    $('.soustitre')?.remove();
     afficherLue(null);
     voir('.chrono', false); voir('.jauge', false); voir('.notes', false);
     $('.question').innerHTML = `<small>${html(config.membres[j])} · ${q + 1} sur ${questions.length} · ${html(question.titre)}</small><b>${html(question.texte)}</b>`;
@@ -112,6 +118,10 @@ async function passage(s, j) {
     if (parti) return;
     const debut = (performance.now() - depart) / 1000; // le 24, la séquence commence ici
 
+    // Un second enregistrement, son seul, pour que le père Noël entende la réponse.
+    if (config.direct && !empeche) {
+      try { micro = Direct.enregistrer(flux); } catch (e) { panne = 'le micro n’a pas pu être relu'; }
+    }
     voir('.chrono', true); voir('.jauge', true);
     const jauge = $('.jauge i');
     jauge.style.transition = 'none';
@@ -129,20 +139,59 @@ async function passage(s, j) {
     }
 
     arreterGuet();
+    const ecoute = micro?.();
     await new Promise(ok => { camera.onstop = ok; camera.stop(); });
     voir('.rec', false); voir('.chrono', false); voir('.jauge', false);
 
     if (question.note && note === null) note = await rattraper();
     if (parti) return;
 
-    try {
-      await Stockage.ecrire(`${s}-${j}-${q}`, { video: new Blob(morceaux, { type: camera.mimeType }), note, debut });
-    } catch {
-      alert('La vidéo n’a pas pu être enregistrée. La tablette est peut-être pleine.');
-      return aller(`#/soir/${s}`);
-    }
+    const reponse = { video: new Blob(morceaux, { type: camera.mimeType }), note, debut };
+    const garder = async () => {
+      try {
+        await Stockage.ecrire(`${s}-${j}-${q}`, reponse);
+        return true;
+      } catch {
+        alert('La vidéo n’a pas pu être enregistrée. La tablette est peut-être pleine.');
+        aller(`#/soir/${s}`);
+        return false;
+      }
+    };
+    if (!(await garder())) return; // la vidéo d'abord : la réaction ne doit rien faire perdre
+    if (ecoute) await reagir(await ecoute, question, reponse, garder);
+    if (parti) return;
     $('.aide').textContent = q + 1 < questions.length ? 'Merci ! Question suivante…' : 'Merci !';
     await attendre(2000);
+  }
+
+  // La pique en direct. En cas de panne, une réplique enregistrée à l'avance prend le relais.
+  async function reagir(audio, question, reponse, garder) {
+    $('.aide').textContent = '🎅 Le père Noël réfléchit…';
+    let texte = '', son = null;
+    try {
+      ({ texte, son } = await Direct.reagir({
+        audio, question: question.texte, note: reponse.note,
+        jury: config.membres[j], cuisiniers: prenoms(s), potin: config.anecdotes[s], signal: arret.signal,
+      }));
+      if (parti) return;
+      reponse.reaction = texte;
+      if (son) reponse.son = son;
+      await garder();
+    } catch (e) {
+      if (parti) return;
+      panne = e.message;
+      if (reponse.note !== null) {
+        texte = Voix.replique(reponse.note <= 5 ? 'note_basse' : reponse.note >= 9 ? 'note_haute' : 'note_moyenne');
+        son = texte;
+      }
+    }
+    if (parti || !texte) return;
+    $('.aide').textContent = '';
+    $('.plateau').insertAdjacentHTML('beforeend', `<div class="soustitre">${html(texte)}</div>`);
+    const debut = performance.now();
+    if (son) await Voix.dire(son);
+    if (performance.now() - debut < 1000) await attendre(4000); // voix coupée : le temps de lire
+    $('.soustitre')?.remove();
   }
 
   // Secours si aucune carte n'a été vue : on la remontre (ou on touche la note).
@@ -173,12 +222,14 @@ async function passage(s, j) {
         <div class="bilan">${lignes.map(r => `<button data-ligne="${r.i}">${html(questions[r.i].titre)} : <b>${r.note}</b></button>`).join('')}</div>
         ${ouverte === null ? '<p class="doux">Une note mal lue ? Touchez-la pour la corriger.</p>'
           : `<div class="notes">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button data-note="${n}">${n}</button>`).join('')}</div>`}
+        ${panne ? `<p class="doux">Le père Noël en direct a eu un souci : ${html(panne)}.</p>` : ''}
         <button class="principal" data-aller="#/soir/${s}">Passer la tablette à l’équipe suivante</button></div>`;
       ecran.querySelectorAll('[data-ligne]').forEach(b => b.onclick = () => dessiner(Number(b.dataset.ligne)));
       ecran.querySelectorAll('[data-note]').forEach(b => b.onclick = async () => {
         const ligne = lignes.find(r => r.i === ouverte);
         ligne.note = Number(b.dataset.note);
-        await Stockage.ecrire(`${s}-${j}-${ouverte}`, { video: ligne.video, note: ligne.note, debut: ligne.debut });
+        const { i, ...reponse } = ligne;
+        await Stockage.ecrire(`${s}-${j}-${i}`, reponse);
         dessiner(null);
       });
     };

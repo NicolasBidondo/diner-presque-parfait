@@ -95,13 +95,18 @@ async function diffuser(soirs, cles, avecClassement) {
     const suite = () => (i < sequences.length - 1 ? jouer(i + 1) : null);
 
     if (seq.cle) {
-      const { video: blob, note, debut } = await Stockage.lire(seq.cle);
+      const { video: blob, note, debut, reaction, son } = await Stockage.lire(seq.cle);
       if (moi !== tour) return;
       if (adresse) URL.revokeObjectURL(adresse);
       adresse = URL.createObjectURL(blob);
       calque.innerHTML = `<div class="bandeau"><small>${html(seq.titre)}</small>${html(seq.jury)}</div>`;
       video.src = adresse;
       video.onended = () => {
+        // La réaction dite en direct ce soir-là est rejouée telle quelle.
+        if (reaction) {
+          calque.insertAdjacentHTML('beforeend', `${note === null ? '' : `<div class="pastille">${note}/10</div>`}<div class="soustitre">${html(reaction)}</div>`);
+          return plusTard(suite, son ? 1500 : 4500, son || '');
+        }
         if (note === null) return suite();
         // Un commentaire sur les notes extrêmes, et de temps en temps sur les autres.
         const genre = note <= 5 ? 'note_basse' : note >= 9 ? 'note_haute' : 'note_moyenne';

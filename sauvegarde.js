@@ -62,11 +62,15 @@ const Sauvegarde = (() => {
     for (const cle of await Stockage.cles()) {
       const [s, jury, q] = cle.split('-').map(Number);
       if (soir !== null && s !== soir) continue;
-      const { video, note, debut } = await Stockage.lire(cle);
+      const { video, note, debut, reaction, son } = await Stockage.lire(cle);
       const ext = video.type.includes('mp4') ? 'mp4' : 'webm';
       const nom = `videos/soiree-${19 + s}_jury-equipe-${jury + 1}_question-${q + 1}.${ext}`;
       fichiers.push({ nom, blob: video });
-      reponses[cle] = { note, debut, fichier: nom, type: video.type };
+      reponses[cle] = { note, debut, fichier: nom, type: video.type, reaction };
+      if (son) {
+        reponses[cle].son = nom.replace('videos/', 'pere-noel/').replace(/\w+$/, 'mp3');
+        fichiers.push({ nom: reponses[cle].son, blob: son });
+      }
     }
     const donnees = new Blob([JSON.stringify({ config, reponses }, null, 2)], { type: 'application/json' });
     fichiers.push({ nom: 'donnees.json', blob: donnees });
@@ -75,7 +79,7 @@ const Sauvegarde = (() => {
     lien.download = soir === null ? 'diner-chalet-tout.zip' : `diner-chalet-soiree-${19 + soir}.zip`;
     lien.click();
     setTimeout(() => URL.revokeObjectURL(lien.href), 60000);
-    return fichiers.length - 1;
+    return Object.keys(reponses).length;
   }
 
   async function restaurer(zip) {
@@ -84,7 +88,8 @@ const Sauvegarde = (() => {
     const { config, reponses } = JSON.parse(await fichiers.get('donnees.json').text());
     for (const [cle, r] of Object.entries(reponses)) {
       const video = new Blob([fichiers.get(r.fichier)], { type: r.type });
-      await Stockage.ecrire(cle, { video, note: r.note, debut: r.debut });
+      const son = r.son && new Blob([fichiers.get(r.son)], { type: 'audio/mpeg' });
+      await Stockage.ecrire(cle, { video, note: r.note, debut: r.debut, ...(r.reaction && { reaction: r.reaction }), ...(son && { son }) });
     }
     await Stockage.ecrireReglages(config);
     return { config, nombre: Object.keys(reponses).length };

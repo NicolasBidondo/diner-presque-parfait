@@ -49,8 +49,8 @@ const Voix = (() => {
     finir?.();
   }
 
-  async function jouer(fichier, moi) {
-    const blob = await (await fetch(fichier)).blob();
+  async function jouer(source, moi) {
+    const blob = source instanceof Blob ? source : await (await fetch(source)).blob();
     if (moi !== tour) return;
     const adresse = URL.createObjectURL(blob);
     await new Promise(fin => {
@@ -64,14 +64,16 @@ const Voix = (() => {
   }
 
   // Dit une phrase (ou plusieurs à la suite). Une phrase sans enregistrement reste muette.
+  // Un son (réaction en direct) se joue tel quel.
   async function dire(phrases) {
     taire();
     const moi = tour;
     if (config.voix === false) return;
     const connues = await charger();
     for (const phrase of [].concat(phrases)) {
-      if (moi !== tour || !connues[phrase]) continue;
-      await jouer(connues[phrase], moi).catch(() => {});
+      const source = phrase instanceof Blob ? phrase : connues[phrase];
+      if (moi !== tour || !source) continue;
+      await jouer(source, moi).catch(() => {});
     }
   }
 
