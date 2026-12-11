@@ -1,0 +1,187 @@
+const DATES = ['Samedi 19 décembre', 'Dimanche 20 décembre', 'Lundi 21 décembre', 'Mardi 22 décembre', 'Mercredi 23 décembre'];
+const CONFIG_DEPART = {
+  equipes: [1, 2, 3, 4, 5].map(n => `Équipe ${n}`),
+  membres: ['Capi · Sandrine · Élodie', 'Xan · Maïka · Iban', 'Christelle · Lorea · Dominique', 'Elena · Yohan B · Annie', 'Katixa · Yohan · Nicolas'],
+  voix: true,
+  duree: 20, // secondes de réponse par question
+  anecdotes: ['', '', '', '', ''], // petite phrase lue par la voix off, soir par soir
+  ordre: [0, 1, 2, 3, 4], // équipe aux fourneaux, soir par soir
+  questions: [
+    { titre: 'L’accueil', texte: 'Comment avez-vous été accueillis ce soir ?', note: true },
+    { titre: 'L’ambiance', texte: 'La table, la déco, l’animation : qu’en avez-vous pensé ?', note: true },
+    { titre: 'L’entrée', texte: 'Alors, cette entrée ?', note: true },
+    { titre: 'Le plat', texte: 'Parlez-nous du plat.', note: true },
+    { titre: 'Le dessert', texte: 'Et le dessert, verdict ?', note: true },
+    { titre: 'Le mot de la fin', texte: 'Un conseil, une anecdote, un petit tacle ?', note: false },
+  ],
+};
+
+let config;
+let nettoyage = () => {}; // coupe caméra et lecture quand on change d'écran
+const ecran = document.getElementById('ecran');
+const html = texte => String(texte).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const aller = adresse => { location.hash = adresse; };
+const cuisine = soir => config.equipes[config.ordre[soir]];
+const prenoms = soir => config.membres[config.ordre[soir]];
+const jurys = soir => config.equipes.map((_, i) => i).filter(i => i !== config.ordre[soir]);
+const nbReponses = (cles, soir, jury) => config.questions.filter((_, q) => cles.has(`${soir}-${jury}-${q}`)).length;
+
+function message(texte) {
+  document.querySelector('.message')?.remove();
+  const m = Object.assign(document.createElement('div'), { className: 'message', textContent: texte });
+  document.body.append(m);
+  setTimeout(() => m.remove(), 5000);
+}
+
+async function resterAllume() {
+  try { return await navigator.wakeLock.request('screen'); } catch { return null; }
+}
+
+async function accueil() {
+  const cles = new Set(await Stockage.cles());
+  const cartes = DATES.map((date, s) => {
+    const faits = jurys(s).filter(j => nbReponses(cles, s, j) === config.questions.length).length;
+    return `<button class="carte ${faits === 4 ? 'finie' : ''}" data-aller="#/soir/${s}">
+      <span class="date">${date}</span>
+      <span class="equipe">${html(cuisine(s))}</span>
+      <span class="nom">${html(prenoms(s))}</span>
+      <span class="etat">${faits === 4 ? '✓ Les 4 équipes ont voté' : `${faits} équipe(s) sur 4 ont voté`}</span>
+    </button>`;
+  }).join('');
+  ecran.innerHTML = `<div class="page">
+    <div class="entete">
+      <div class="titre"><h1>Le Dîner Presque Parfait</h1><p class="ruban">Spécial Noël en famille</p></div>
+      <button class="pousse" data-aller="#/reglages">⚙ Réglages</button>
+    </div>
+    <div class="grille">${cartes}
+      <button class="carte" data-aller="#/emission">
+        <span class="date">Jeudi 24 décembre</span>
+        <span class="nom">🎬 L’émission</span>
+        <span class="etat">Les vidéos, les notes et le classement</span>
+      </button>
+    </div>
+  </div>`;
+}
+
+async function soiree(s) {
+  const cles = new Set(await Stockage.cles());
+  const total = config.questions.length;
+  const cartes = jurys(s).map(j => {
+    const n = nbReponses(cles, s, j);
+    const etat = n === total ? '✓ A voté (toucher pour refaire)' : n ? `Reprendre (${n} sur ${total})` : 'Pas encore passée';
+    return `<button class="carte ${n === total ? 'finie' : ''}" data-jury="${j}" data-faits="${n}">
+      <span class="equipe">${html(config.equipes[j])}</span><span class="nom">${html(config.membres[j])}</span><span class="etat">${etat}</span></button>`;
+  }).join('');
+  ecran.innerHTML = `<div class="page">
+    <div class="entete"><button data-aller="#/">← Retour</button>
+      <div><h2>${DATES[s]}</h2><p class="doux">Aux fourneaux : ${html(cuisine(s))} (${html(prenoms(s))})</p></div></div>
+    <p>Quelle équipe passe devant la caméra ?</p>
+    <div class="grille">${cartes}</div>
+    <label>Le potin de la soirée, qui s’affichera à l’écran le 24 (facultatif)
+      <textarea id="anecdote" placeholder="Exemple : le gratin a été sauvé in extremis par les pompiers du salon.">${html(config.anecdotes[s])}</textarea></label>
+    <div class="entete"><button id="copie">💾 Copie de secours de la soirée</button></div>
+  </div>`;
+  ecran.querySelectorAll('[data-jury]').forEach(b => b.onclick = async () => {
+    const j = Number(b.dataset.jury);
+    if (Number(b.dataset.faits) === total) {
+      if (!confirm(`Refaire le passage de ${config.equipes[j]} ? Les anciennes réponses seront effacées.`)) return;
+      for (let q = 0; q < total; q++) await Stockage.effacer(`${s}-${j}-${q}`);
+    }
+    aller(`#/passage/${s}/${j}`);
+  });
+  document.getElementById('copie').onclick = () => copier(s);
+  document.getElementById('anecdote').onchange = async e => {
+    config.anecdotes[s] = e.target.value.trim();
+    await Stockage.ecrireReglages(config);
+    message('Potin gardé au chaud pour le 24.');
+  };
+}
+
+async function copier(soir) {
+  message('Préparation de la copie…');
+  try {
+    const n = await Sauvegarde.exporter(config, soir);
+    message(`Copie créée (${n} vidéo(s)). Elle est dans les téléchargements.`);
+  } catch (e) { message(`La copie a échoué : ${e.message}`); }
+}
+
+async function reglages() {
+  const verrou = (await Stockage.cles()).length > 0;
+  ecran.innerHTML = `<div class="page">
+    <div class="entete"><button data-aller="#/">← Retour</button><h2>Réglages</h2></div>
+    <label>Voix off<select id="voix"><option value="oui">Activée</option><option value="non" ${config.voix ? '' : 'selected'}>Coupée</option></select></label>
+    <div class="entete"><button id="essai">🔊 Écouter la voix</button></div>
+    <label>Temps de réponse par question<select id="duree">${[15, 20, 30].map(n => `<option value="${n}" ${config.duree === n ? 'selected' : ''}>${n} secondes</option>`).join('')}</select></label>
+    <div class="entete"><a class="bouton" href="cartes-notes.pdf" download>🖨 Les 10 cartes de notes à imprimer</a></div>
+    <h3>Les 5 équipes</h3>
+    <div class="grille">${config.equipes.map((nom, i) => `<label>${html(nom)}<input data-membres="${i}" value="${html(config.membres[i])}"></label>`).join('')}</div>
+    <h3>Qui cuisine quel soir ?</h3>
+    ${verrou ? '<p class="doux">L’ordre est bloqué depuis le premier enregistrement.</p>' : ''}
+    <div class="grille">${DATES.map((d, s) => `<label>${d}<select data-soir="${s}" ${verrou ? 'disabled' : ''}>
+      ${config.equipes.map((nom, i) => `<option value="${i}" ${config.ordre[s] === i ? 'selected' : ''}>${html(nom)}</option>`).join('')}
+    </select></label>`).join('')}</div>
+    <h3>Les questions</h3>
+    ${config.questions.map((q, i) => `<label>${html(q.titre)} ${q.note ? '(notée sur 10)' : '(sans note)'}<textarea data-question="${i}">${html(q.texte)}</textarea></label>`).join('')}
+    <div class="entete"><button id="enregistrer" class="principal">Enregistrer</button></div>
+    <h3>Les souvenirs</h3>
+    <div class="entete">
+      <button id="tout">💾 Copie de secours de tout</button>
+      <button id="restaurer">📂 Reprendre une copie de secours</button>
+      <input type="file" id="fichier" accept=".zip" class="cache">
+    </div>
+    <p class="doux" id="place"></p>
+  </div>`;
+
+  document.getElementById('enregistrer').onclick = async () => {
+    const ordre = [...ecran.querySelectorAll('[data-soir]')].map(x => Number(x.value));
+    if (new Set(ordre).size !== 5) return message('Chaque équipe doit cuisiner un seul soir.');
+    config.ordre = ordre;
+    config.voix = document.getElementById('voix').value === 'oui';
+    config.duree = Number(document.getElementById('duree').value);
+    ecran.querySelectorAll('[data-membres]').forEach((x, i) => { config.membres[i] = x.value.trim() || config.membres[i]; });
+    ecran.querySelectorAll('[data-question]').forEach((x, i) => { config.questions[i].texte = x.value.trim() || config.questions[i].texte; });
+    await Stockage.ecrireReglages(config);
+    aller('#/');
+  };
+  document.getElementById('tout').onclick = () => copier(null);
+  document.getElementById('essai').onclick = () => Voix.dire(Voix.REPLIQUES.essai[0]);
+  const fichier = document.getElementById('fichier');
+  document.getElementById('restaurer').onclick = () => fichier.click();
+  fichier.onchange = async () => {
+    if (!fichier.files[0] || !confirm('Reprendre cette copie ? Elle remplace les réponses qu’elle contient.')) return;
+    try {
+      const resultat = await Sauvegarde.restaurer(fichier.files[0]);
+      config = resultat.config;
+      await reglages();
+      message(`${resultat.nombre} vidéo(s) reprise(s).`);
+    } catch (e) { message(e.message); }
+  };
+  const estimation = await navigator.storage?.estimate?.();
+  const place = document.getElementById('place');
+  if (estimation && place) place.textContent = `Place encore disponible pour les vidéos : environ ${((estimation.quota - estimation.usage) / 1e9).toFixed(1)} Go.`;
+}
+
+async function afficher() {
+  nettoyage();
+  nettoyage = () => {};
+  const [, page, a, b] = location.hash.split('/');
+  window.scrollTo(0, 0);
+  if (page === 'soir') return soiree(Number(a));
+  if (page === 'passage') return passage(Number(a), Number(b));
+  if (page === 'reglages') return reglages();
+  if (page === 'emission') return emission();
+  return accueil();
+}
+
+document.addEventListener('click', e => {
+  const cible = e.target.closest('[data-aller]');
+  if (cible) aller(cible.dataset.aller);
+});
+
+window.addEventListener('load', async () => {
+  config = { ...structuredClone(CONFIG_DEPART), ...(await Stockage.lireReglages()) };
+  navigator.storage?.persist?.();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  window.addEventListener('hashchange', afficher);
+  afficher();
+});

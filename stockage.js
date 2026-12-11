@@ -1,0 +1,32 @@
+// Tout reste sur la tablette : réglages, notes et vidéos dans la base locale du navigateur.
+const Stockage = (() => {
+  let base;
+  const ouvrir = () => base || (base = new Promise((ok, ko) => {
+    const demande = indexedDB.open('diner-chalet', 1);
+    demande.onupgradeneeded = () => {
+      demande.result.createObjectStore('reglages');
+      demande.result.createObjectStore('reponses'); // clé "soir-jury-question"
+    };
+    demande.onsuccess = () => ok(demande.result);
+    demande.onerror = () => ko(demande.error);
+  }));
+
+  async function faire(magasin, mode, action) {
+    const db = await ouvrir();
+    return new Promise((ok, ko) => {
+      const tx = db.transaction(magasin, mode);
+      const demande = action(tx.objectStore(magasin));
+      tx.oncomplete = () => ok(demande && demande.result);
+      tx.onerror = tx.onabort = () => ko(tx.error);
+    });
+  }
+
+  return {
+    lireReglages: () => faire('reglages', 'readonly', s => s.get('config')),
+    ecrireReglages: config => faire('reglages', 'readwrite', s => s.put(config, 'config')),
+    cles: () => faire('reponses', 'readonly', s => s.getAllKeys()),
+    lire: cle => faire('reponses', 'readonly', s => s.get(cle)),
+    ecrire: (cle, valeur) => faire('reponses', 'readwrite', s => s.put(valeur, cle)),
+    effacer: cle => faire('reponses', 'readwrite', s => s.delete(cle)),
+  };
+})();
