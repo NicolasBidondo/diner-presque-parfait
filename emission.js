@@ -104,7 +104,7 @@ async function diffuser(soirs, cles, entiere) {
       }
       avis.forEach(r => aparte(r.cle, critere.titre, true));
       if (critere.moyenne !== null) {
-        sequences.push({ moyenne: critere.moyenne, critere: critere.titre, notes: critere.notes.map(n => ({ nom: config.membres[n.j], note: n.note })), duree: 3200 });
+        sequences.push({ moyenne: critere.moyenne, critere: critere.titre, notes: critere.notes.map(n => ({ nom: config.membres[n.j], note: n.note, image: matiere.reponses.find(r => r.j === n.j && r.q === bloc.q)?.fiche.image })), duree: 5000 });
       }
     }
     if (montage.secret) aparte(montage.secret, 'Entre nous', false);
@@ -208,9 +208,10 @@ async function diffuser(soirs, cles, entiere) {
       video.play().catch(() => {});
     } else if (seq.moyenne !== undefined) {
       calque.innerHTML = `<div class="carton"><p class="sur">${html(seq.critere)} : les notes</p>
-        <div class="verdict">${seq.notes.map((v, k) => `<div style="animation-delay:${k * 0.12}s">${html(v.nom)}<b>${v.note}</b></div>`).join('')}</div>
+        <div class="arrets">${seq.notes.map((v, k) => `<figure style="animation-delay:${k * 0.5}s">${v.image ? `<img src="${v.image}" alt="">` : ''}
+          <b>${v.note}</b><figcaption>${html(v.nom)}</figcaption></figure>`).join('')}</div>
         <p class="moyenne">Moyenne <b>${virgule(seq.moyenne)}</b>/10</p></div>`;
-      Lutin.montrer(calque, ...Lutin.selonVerdict(seq.notes.map(v => v.note)), 'coin', 0.8);
+      Lutin.montrer(calque, ...Lutin.selonVerdict(seq.notes.map(v => v.note)), 'coin', 2.4);
       plusTard(suite, seq.duree);
     } else if (seq.bilan) {
       calque.innerHTML = `<div class="carton fin-soiree"><p class="sur">${html(seq.date)} · le bilan</p><p class="grand">${html(seq.nom)}</p>

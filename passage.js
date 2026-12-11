@@ -98,8 +98,19 @@ async function passage(s, j) {
     if (!parti) await bilan();
   };
 
+  // L'arrêt sur image de la note, pour l'écran des moyennes du 24 (carte à l'endroit, pas en miroir).
+  function photographier() {
+    const vue = $('video');
+    if (!vue?.videoWidth) return null;
+    const toile = document.createElement('canvas');
+    toile.width = 640;
+    toile.height = Math.round(640 * vue.videoHeight / vue.videoWidth);
+    toile.getContext('2d').drawImage(vue, 0, 0, toile.width, toile.height);
+    return toile.toDataURL('image/jpeg', 0.8);
+  }
+
   async function poser(question) {
-    let note = null, micro = null;
+    let note = null, micro = null, image = null, vues = 0;
     const morceaux = [];
     $('.soustitre')?.remove();
     afficherLue(null);
@@ -116,7 +127,12 @@ async function passage(s, j) {
     camera.start(1000);
     const depart = performance.now();
     voir('.rec', true);
-    if (question.note) guetter(n => { note = n; afficherLue(n); });
+    if (question.note) guetter(n => {
+      vues = n === note ? vues + 1 : 1;
+      if (vues === 1 || vues === 6) image = photographier(); // la 6e : carte bien tenue
+      note = n;
+      afficherLue(n);
+    });
 
     // Même réplique pour les 4 équipes du soir, donc même durée pour tout le monde.
     if (config.voix) await Voix.dire(`${Voix.replique(question.titre, '', s)} ${question.texte}`);
@@ -152,10 +168,13 @@ async function passage(s, j) {
     await new Promise(ok => { camera.onstop = ok; camera.stop(); });
     voir('.rec', false); voir('.chrono', false); voir('.jauge', false);
 
-    if (question.note && note === null) note = await rattraper();
+    if (question.note && note === null) {
+      note = await rattraper();
+      if (!parti) image = photographier();
+    }
     if (parti) return;
 
-    const reponse = { video: new Blob(morceaux, { type: camera.mimeType }), note, debut };
+    const reponse = { video: new Blob(morceaux, { type: camera.mimeType }), note, debut, ...(image && { image }) };
     const garder = async () => {
       try {
         await Stockage.ecrire(`${s}-${j}-${q}`, reponse);
