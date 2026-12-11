@@ -1,11 +1,11 @@
 // Garde l'application sur la tablette pour qu'elle marche sans internet.
-const VERSION = 'diner-v6';
+const VERSION = 'diner-v7';
 const FICHIERS = ['./', 'index.html', 'style.css', 'stockage.js', 'sauvegarde.js', 'app.js', 'passage.js', 'lecture.js', 'cartes-notes.pdf', 'voix.js', 'emission.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(async c => {
-    const voix = Object.values(await (await fetch('voix.json')).json());
-    await c.addAll([...FICHIERS, 'voix.json', ...voix]);
+    const voix = Object.values(await (await fetch('voix.json', { cache: 'reload' })).json());
+    await c.addAll([...FICHIERS, 'voix.json', ...voix].map(u => new Request(u, { cache: 'reload' })));
   }).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
