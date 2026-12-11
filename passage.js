@@ -163,6 +163,12 @@ async function passage(s, j) {
       if (parti) return;
     }
 
+    // la caméra tourne encore un peu : personne n'est coupé au milieu d'un mot
+    $('.chrono').textContent = '0';
+    $('.aide').textContent = 'Terminez votre phrase !';
+    await attendre(4000);
+    if (parti) return;
+
     arreterGuet();
     const ecoute = micro?.();
     await new Promise(ok => { camera.onstop = ok; camera.stop(); });

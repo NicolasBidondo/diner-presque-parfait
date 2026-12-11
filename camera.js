@@ -1,7 +1,7 @@
 // La caméra de la soirée : de courtes prises pour raconter l'épisode.
-const PRISE_MAX = 20; // secondes
+const PRISE_MAX = 30; // secondes
 const SCENES = [
-  { id: 'menu', titre: 'Le menu', consigne: 'Les cuisiniers annoncent le menu et le thème, face à la caméra.' },
+  { id: 'menu', titre: 'Le menu', consigne: 'Face à la caméra, les cuisiniers annoncent : « En entrée…, en plat…, et en dessert… ».' },
   { id: 'cuisine', titre: 'En cuisine', consigne: 'Les préparatifs, les ratés, la panique.' },
   { id: 'table', titre: 'La table', consigne: 'La table dressée et la décoration, de près.' },
   { id: 'arrivee', titre: 'L’arrivée', consigne: 'Les invités entrent et découvrent la table.' },
@@ -51,6 +51,7 @@ async function camera(s) {
       <p class="aide"></p>
       <div class="moments">${SCENES.map(m => `<button data-moment="${m.id}">${m.titre}<small></small></button>`).join('')}</div>
       <div class="actions">
+        <button id="drole" class="cache">😂 C’était drôle !</button>
         <button id="stop" class="principal cache">■ Terminer</button>
         <button id="retourner">🔄 Retourner la caméra</button>
         <button id="annuler" class="cache">↩ Effacer la dernière prise</button>
@@ -103,19 +104,23 @@ async function camera(s) {
 
   function filmer(moment) {
     if (!flux) return;
-    const morceaux = [];
+    const morceaux = [], marques = [];
     const depart = performance.now();
     enregistreur = new MediaRecorder(flux, { mimeType: typeVideo(), videoBitsPerSecond: 2_500_000 });
+    $('#drole').onclick = () => {
+      marques.push((performance.now() - depart) / 1000);
+      message('Noté : ce moment sera dans le montage.');
+    };
     enregistreur.ondataavailable = e => e.data.size && morceaux.push(e.data);
     enregistreur.onstop = async () => {
       clearInterval(minuteur);
       const cle = `scene-${s}-${moment.id}-${Date.now()}`;
-      const prise = { video: new Blob(morceaux, { type: enregistreur.mimeType }), secondes: (performance.now() - depart) / 1000 };
+      const prise = { video: new Blob(morceaux, { type: enregistreur.mimeType }), secondes: (performance.now() - depart) / 1000, ...(marques.length && { marques }) };
       if (parti) couper();
       try { await Stockage.ecrire(cle, prise); } catch { return alert('La vidéo n’a pas pu être enregistrée. La tablette est peut-être pleine.'); }
       if (parti) return;
       derniere = cle;
-      voir('.rec', false); voir('.chrono', false); voir('#stop', false);
+      voir('.rec', false); voir('.chrono', false); voir('#stop', false); voir('#drole', false);
       voir('.moments', true); voir('#retourner', true); voir('#annuler', true);
       attente();
       Lutin.montrer($('.plateau'), 'joie', 'Dans la boîte !');
@@ -124,7 +129,7 @@ async function camera(s) {
     enregistreur.start(1000);
     $('.lutin')?.remove();
     voir('.moments', false); voir('#retourner', false); voir('#annuler', false);
-    voir('.rec', true); voir('.chrono', true); voir('#stop', true);
+    voir('.rec', true); voir('.chrono', true); voir('#stop', true); voir('#drole', true);
     $('.question').innerHTML = `<small>Ça tourne</small><b>${moment.titre}</b>`;
     $('.aide').textContent = moment.consigne;
     let reste = PRISE_MAX;

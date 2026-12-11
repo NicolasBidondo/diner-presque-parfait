@@ -6,6 +6,7 @@ const CONFIG_DEPART = {
   direct: false, // le père Noël réagit en direct (demande internet et deux clés)
   duree: 20, // secondes de réponse par question
   anecdotes: ['', '', '', '', ''], // petite phrase lue par la voix off, soir par soir
+  menus: [{}, {}, {}, {}, {}], // le menu écrit à la main, qui prime sur ce que l'IA a entendu
   ordre: [0, 1, 2, 3, 4], // équipe aux fourneaux, soir par soir
   format: 2, // trois notes secrètes et la caméra de la soirée
   questions: [
@@ -90,6 +91,9 @@ async function soiree(s) {
       <button id="importer">📁 Choisir la vidéo</button>
       <input type="file" id="videos" accept="video/*" multiple class="cache">
     </div>
+    <p class="doux">Le menu, pour la carte affichée le 24 (facultatif : sinon l’application écrit ce qu’elle entend dans « Le menu »).</p>
+    <div class="grille">${[['entree', 'Entrée'], ['plat', 'Plat'], ['dessert', 'Dessert']].map(([nom, titre]) =>
+      `<label>${titre}<input data-menu="${nom}" maxlength="60" value="${html(config.menus[s]?.[nom] || '')}"></label>`).join('')}</div>
     <h3>2. Après le repas : les apartés et les notes secrètes</h3>
     <p>Chaque équipe invitée passe seule devant la tablette, à l’abri des regards.</p>
     <div class="grille">${cartes}</div>
@@ -106,6 +110,11 @@ async function soiree(s) {
     aller(`#/passage/${s}/${j}`);
   });
   document.getElementById('copie').onclick = () => copier(s);
+  ecran.querySelectorAll('[data-menu]').forEach(champ => champ.onchange = async () => {
+    config.menus[s] = { ...config.menus[s], [champ.dataset.menu]: champ.value.trim() };
+    await Stockage.ecrireReglages(config);
+    message('Menu noté.');
+  });
   const choix = document.getElementById('videos');
   document.getElementById('importer').onclick = () => choix.click();
   choix.onchange = async () => {
@@ -189,6 +198,7 @@ async function reglages() {
     for (const cle of cles) await Stockage.effacer(cle);
     for (let s = 0; s < DATES.length; s++) await Stockage.ecrireMontage(s, null);
     config.anecdotes = ['', '', '', '', ''];
+    config.menus = [{}, {}, {}, {}, {}];
     await Stockage.ecrireReglages(config);
     await reglages();
     message('Tout est effacé : prêt pour le 19 !');

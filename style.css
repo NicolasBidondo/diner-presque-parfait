@@ -187,3 +187,14 @@ textarea { resize: vertical; min-height: 64px; }
 .arrets b { position: absolute; top: 8px; right: 8px; min-width: 62px; line-height: 62px; border-radius: 50%; background: #f0bd55; color: #a8141b; font: 700 36px/62px Georgia, serif; text-align: center; box-shadow: 0 4px 12px rgba(0,0,0,.5); }
 .arrets figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 8px; background: rgba(35,18,8,.85); color: #fdf3dc; font: 600 17px Georgia, serif; text-align: center; }
 .arrets + .moyenne { animation-delay: 2.2s; }
+
+/* L'annonce du menu : la vidéo à gauche, la carte de restaurant à droite */
+.scene.avec-menu video { width: 64%; }
+.carte-menu { width: 300px; background: #fbf1da; color: #3a2312; border: 3px solid #b3892f; outline: 2px solid #b3892f; outline-offset: -10px; border-radius: 6px; padding: 26px 22px; text-align: center; box-shadow: 0 14px 40px rgba(0,0,0,.55); }
+.avec-menu .carte-menu { position: absolute; right: 2%; top: 50%; width: 30%; transform: translateY(-50%); animation: entre-menu .6s cubic-bezier(.3,1.4,.5,1) both; }
+@keyframes entre-menu { from { transform: translate(120%, -50%) rotate(8deg); } }
+.carte-menu h3 { margin: 0 0 12px; font: italic 700 38px Georgia, serif; color: #a8141b; }
+.service { padding: 10px 0; border-top: 1px solid rgba(179,137,47,.5); }
+.service small { text-transform: uppercase; letter-spacing: .22em; color: #8a6a22; font-size: 13px; }
+.service p { margin: 6px 0 0; min-height: 28px; font: 600 22px/1.25 Georgia, serif; transition: opacity .5s, transform .5s cubic-bezier(.3,1.7,.5,1); }
+.service.cache-plat p { opacity: 0; transform: scale(.4) translateY(14px); }

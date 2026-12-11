@@ -89,31 +89,41 @@ async function diffuser(soirs, cles, entiere) {
       const r = matiere.reponses.find(x => x.cle === cle);
       if (r) sequences.push({ ...montage.avis[cle], question, note: avecNote ? r.fiche.note : null, jury: config.membres[r.j], titre: config.equipes[r.j] });
     };
+    // Avant les évaluations : l'annonce du menu, puis les préparatifs.
+    const saisi = config.menus[s] || {};
+    const plats = ['entree', 'plat', 'dessert'].map((nom, k) => saisi[nom] || montage.menu?.plats[k] || '');
+    if (montage.menu) sequences.push({ ...montage.menu, carte: plats });
+    else if (plats.some(Boolean)) sequences.push({ carteSeule: plats, duree: 6000 });
+    const scene = id => {
+      const moment = montage.moments[id];
+      if (!moment) return;
+      const titre = SCENES.find(x => x.id === id).titre, phrase = moment.narration;
+      // la voix off raconte sur les images, puis on entend parfois la scène
+      if (moment.fond) sequences.push({ fond: moment.fond, titreMoment: titre, voix: dit(phrase), soustitre: phrase?.texte || '', duree: 3500 });
+      if (moment.direct) sequences.push({ ...moment.direct, question: titre });
+    };
+    scene('cuisine');
+    if (montage.prepa) sequences.push({ ...montage.prepa, question: 'En cuisine' });
     for (const bloc of Montage.BLOCS) {
       const critere = criteres.find(c => c.q === bloc.q);
       const filmes = bloc.moments.filter(id => montage.moments[id]);
       const avis = matiere.reponses.filter(r => r.q === bloc.q);
       if (!critere || (!filmes.length && !avis.length)) continue;
-      carton('Critère', critere.titre, '', 1000);
-      avecLutin(Lutin.auHasard(['joie', 'choc', 'malin']), '', 'traverse');
-      for (const id of filmes) {
-        const moment = montage.moments[id], titre = SCENES.find(x => x.id === id).titre, phrase = moment.narration;
-        // la voix off raconte sur les images, puis on entend parfois la scène
-        if (moment.fond) sequences.push({ fond: moment.fond, titreMoment: titre, voix: dit(phrase), soustitre: phrase?.texte || '', duree: 3500 });
-        if (moment.direct) sequences.push({ ...moment.direct, question: titre });
-      }
+      const depart = sequences.length;
+      filmes.forEach(scene);
       avis.forEach(r => aparte(r.cle, critere.titre, true));
+      if (sequences[depart]) sequences[depart].traversee = Lutin.auHasard(['joie', 'choc', 'malin']); // le lutin annonce le critère suivant
       if (critere.moyenne !== null) {
-        sequences.push({ moyenne: critere.moyenne, critere: critere.titre, notes: critere.notes.map(n => ({ nom: config.membres[n.j], note: n.note, image: matiere.reponses.find(r => r.j === n.j && r.q === bloc.q)?.fiche.image })), duree: 5000 });
+        sequences.push({ moyenne: critere.moyenne, critere: critere.titre, notes: critere.notes.map(n => ({ nom: config.membres[n.j], note: n.note, image: matiere.reponses.find(r => r.j === n.j && r.q === bloc.q)?.fiche.image })), duree: 4500 });
       }
     }
     if (montage.secret) aparte(montage.secret, 'Entre nous', false);
     if (globale === null) continue;
-    sequences.push({ bilan: criteres, globale, nom: prenoms(s), date: DATES[s], voix: dit(montage.conclusion), soustitre: montage.conclusion?.texte || '', duree: 5500 });
+    sequences.push({ bilan: criteres, globale, nom: prenoms(s), date: DATES[s], voix: dit(montage.conclusion), soustitre: montage.conclusion?.texte || '', duree: 5000 });
     // l'équipe du soir part du bas, pour qu'on la voie grimper
     const avant = ordonner(scores).sort((a, b) => (a.s === s) - (b.s === s));
     scores[s] = globale;
-    sequences.push({ avant, apres: ordonner(scores), nouveau: s, voix: Voix.replique('devoile'), duree: 6500 });
+    sequences.push({ avant, apres: ordonner(scores), nouveau: s, voix: Voix.replique('devoile'), duree: 6000 });
   }
   // Après la dernière soirée : les champions, puis l'annonce officielle du bon dernier.
   const resultats = ordonner(scores).filter(x => x.score !== null);
@@ -149,6 +159,7 @@ async function diffuser(soirs, cles, entiere) {
     video.load();
     video.loop = false;
     video.volume = 1;
+    ecran.querySelector('.scene')?.classList.remove('avec-menu');
   };
   nettoyage = () => {
     tour++;
@@ -178,8 +189,40 @@ async function diffuser(soirs, cles, entiere) {
     const seq = sequences[i];
     const suite = () => (i < sequences.length - 1 ? jouer(i + 1) : null);
 
+    if (seq.traversee) setTimeout(() => moi === tour && Lutin.montrer(calque, seq.traversee, '', 'traverse'), 300);
     const soustitre = seq.soustitre ? `<div class="soustitre">${html(seq.soustitre)}</div>` : '';
-    if (seq.cle || seq.fond) {
+    const carteMenu = (plats, caches) => `<div class="carte-menu"><h3>Le Menu</h3>${['Entrée', 'Plat', 'Dessert'].map((titre, k) =>
+      `<div class="service ${caches ? 'cache-plat' : ''}"><small>${titre}</small><p>${html(plats[k] || '…')}</p></div>`).join('')}</div>`;
+
+    if (seq.carte) {
+      const { video: blob } = await Stockage.lire(seq.cle);
+      if (moi !== tour) return;
+      if (adresse) URL.revokeObjectURL(adresse);
+      adresse = URL.createObjectURL(blob);
+      ecran.querySelector('.scene').classList.add('avec-menu');
+      calque.innerHTML = `<div class="volet"></div><div class="etiquette">L’annonce du menu</div>${carteMenu(seq.carte, true)}`;
+      const services = [...calque.querySelectorAll('.service')];
+      // sans les instants exacts, les trois services se partagent la vidéo
+      const quand = seq.quand.map((t, k) => t ?? seq.debut + (seq.fin - seq.debut) * [0.3, 0.55, 0.78][k]);
+      const remplir = t => services.forEach((x, k) => x.classList.toggle('cache-plat', t < quand[k]));
+      let fait = false;
+      const fini = () => {
+        if (fait) return;
+        fait = true;
+        video.ontimeupdate = video.onended = null;
+        video.pause();
+        remplir(Infinity);
+        plusTard(suite, 2500); // la carte complète, le temps de la lire
+      };
+      video.onloadedmetadata = () => { video.currentTime = seq.debut; };
+      video.ontimeupdate = () => { remplir(video.currentTime); if (video.currentTime >= seq.fin) fini(); };
+      video.onended = video.onerror = fini;
+      video.src = adresse;
+      video.play().catch(() => {});
+    } else if (seq.carteSeule) {
+      calque.innerHTML = `<div class="carton">${carteMenu(seq.carteSeule, false)}</div>`;
+      plusTard(suite, seq.duree);
+    } else if (seq.cle || seq.fond) {
       const { video: blob } = await Stockage.lire(seq.cle || seq.fond);
       if (moi !== tour) return;
       if (adresse) URL.revokeObjectURL(adresse);
@@ -188,7 +231,7 @@ async function diffuser(soirs, cles, entiere) {
       if (seq.fond) {
         // images d'ambiance, son baissé, pendant que le père Noël raconte
         calque.innerHTML = `<div class="volet"></div><div class="etiquette">${html(seq.titreMoment)}</div>${soustitre}`;
-        video.volume = 0.15;
+        video.volume = 0.08;
         video.loop = true;
         video.play().catch(() => {});
         plusTard(suite, seq.duree, seq.voix);
