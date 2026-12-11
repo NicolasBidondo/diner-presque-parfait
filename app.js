@@ -119,8 +119,8 @@ async function reglages() {
     <p class="doux">Après chaque réponse, il lance une pique sur ce que l’équipe vient de dire. Il faut internet et deux clés. Elles restent sur cette tablette.</p>
     <label>Réactions en direct<select id="direct"><option value="non">Coupées</option><option value="oui" ${config.direct ? 'selected' : ''}>Activées</option></select></label>
     <div class="grille">
-      <label>Clé ElevenLabs (il écoute et il parle)<input type="password" id="cle-parole" autocomplete="off" placeholder="${cles.parole ? '✓ Clé enregistrée' : 'Coller la clé ici'}"></label>
-      <label>Clé Anthropic (il trouve quoi dire)<input type="password" id="cle-texte" autocomplete="off" placeholder="${cles.texte ? '✓ Clé enregistrée' : 'Coller la clé ici'}"></label>
+      <label>Clé ElevenLabs (sa voix)<input type="password" id="cle-parole" autocomplete="off" placeholder="${cles.parole ? '✓ Clé enregistrée' : 'Coller la clé ici'}"></label>
+      <label>Clé OpenAI (il écoute et trouve quoi dire)<input type="password" id="cle-texte" autocomplete="off" placeholder="${cles.texte ? '✓ Clé enregistrée' : 'Coller la clé ici'}"></label>
     </div>
     <div class="entete"><button id="essai-direct">🎙 Essayer : parlez 6 secondes</button><button id="oublier">Oublier les clés</button></div>
     <p id="resultat-direct"></p>

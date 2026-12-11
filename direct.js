@@ -1,5 +1,5 @@
 // Le père Noël en direct : il écoute la réponse, écrit une pique et la dit.
-// Trois appels : ElevenLabs (écouter), Claude (écrire), ElevenLabs (parler).
+// Trois appels : OpenAI (écouter), OpenAI (écrire), ElevenLabs (parler).
 // Appels directs, sans bibliothèque : pas de code venu d'ailleurs sur la page qui garde les clés.
 // Les clés sont rangées à part des réglages : jamais dans les copies de secours.
 const Direct = (() => {
@@ -43,36 +43,31 @@ Une équipe vient de répondre à une question sur le repas préparé par une au
 
   async function ecouter(audio, cles, signal) {
     const envoi = new FormData();
-    envoi.append('model_id', 'scribe_v2');
-    envoi.append('language_code', 'fr');
+    envoi.append('model', 'gpt-transcribe');
+    envoi.append('languages[]', 'fr');
     envoi.append('file', audio, audio.type.includes('mp4') ? 'reponse.mp4' : 'reponse.webm');
-    const r = await appeler('ElevenLabs (écoute)', 'https://api.elevenlabs.io/v1/speech-to-text', { headers: { 'xi-api-key': cles.parole }, body: envoi, signal });
+    const r = await appeler('OpenAI (écoute)', 'https://api.openai.com/v1/audio/transcriptions', { headers: { authorization: `Bearer ${cles.texte}` }, body: envoi, signal });
     return ((await r.json()).text || '').trim();
   }
 
   async function ecrire(contexte, cles, signal) {
-    const r = await appeler('Claude (texte)', 'https://api.anthropic.com/v1/messages', {
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': cles.texte,
-        'anthropic-version': '2026-10-21',
-        'anthropic-beta': 'server-side-fallback-2026-07-01',
-        'anthropic-dangerous-direct-browser-access': 'true',
-      },
+    const r = await appeler('OpenAI (texte)', 'https://api.openai.com/v1/responses', {
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${cles.texte}` },
       body: JSON.stringify({
-        model: 'claude-opus-5-5',
-        max_tokens: 2000,
-        output_config: { effort: 'low' }, // la famille attend : réponse rapide
-        fallbacks: 'default',
-        system: CONSIGNE,
-        messages: [{ role: 'user', content: contexte }],
+        model: 'gpt-6.1-terra',
+        reasoning: { effort: 'low' }, // la famille attend : réponse rapide
+        max_output_tokens: 2000,
+        store: false, // rien de la famille n'est gardé dans l'historique du compte
+        instructions: CONSIGNE,
+        input: contexte,
       }),
       signal,
     });
     const reponse = await r.json();
-    if (reponse.stop_reason === 'refusal') throw new Error('Claude (texte) a préféré ne rien dire');
-    const texte = reponse.content.filter(b => b.type === 'text').map(b => b.text).join(' ').trim().replace(/^["«\s]+|["»\s]+$/g, '');
-    if (!texte || reponse.stop_reason === 'max_tokens') throw new Error('Claude (texte) n’a pas fini sa phrase');
+    const parties = (reponse.output || []).filter(o => o.type === 'message').flatMap(o => o.content);
+    if (parties.some(p => p.type === 'refusal')) throw new Error('OpenAI (texte) a préféré ne rien dire');
+    const texte = parties.filter(p => p.type === 'output_text').map(p => p.text).join(' ').trim().replace(/^["«\s]+|["»\s]+$/g, '');
+    if (!texte || reponse.incomplete_details) throw new Error('OpenAI (texte) n’a pas fini sa phrase');
     return texte;
   }
 
