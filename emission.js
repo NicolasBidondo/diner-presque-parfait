@@ -268,7 +268,7 @@ async function diffuser(soirs, cles, entiere) {
       calque.innerHTML = `<div class="carton"><p class="sur">Le meilleur dîner de la semaine</p>
         ${seq.gagnants.map(x => `<p class="grand">🏆 ${html(x.nom)}</p>`).join('')}
         <p class="moyenne globale"><b>${virgule(seq.gagnants[0].score)}</b>/10</p></div>`;
-      Lutin.montrer(calque, 'joie', 'CHAMPIONS !', 'coin');
+      Lutin.montrer(calque, 'gamelle', 'CHAMPIONS !', 'coin');
       Lutin.confettis(calque);
       plusTard(suite, seq.duree, seq.voix);
     } else if (seq.derniers) {
@@ -276,7 +276,7 @@ async function diffuser(soirs, cles, entiere) {
         ${seq.derniers.map(x => `<p class="grand">${html(x.nom)}</p>`).join('')}
         <p class="moyenne"><b>${virgule(seq.derniers[0].score)}</b>/10</p>
         <div class="tampon">GAGE !</div></div>`;
-      Lutin.montrer(calque, 'malin', 'Au gage ! Au gage !', 'coin', 1.5);
+      Lutin.montrer(calque, 'tarte', 'Au gage ! Au gage !', 'coin', 1.5);
       Voix.dire(seq.voix);
     } else {
       calque.innerHTML = `<div class="carton"><p class="sur">${html(seq.sur)}</p><p class="grand">${html(seq.grand)}</p>${seq.potin ? `<p class="potin">${html(seq.potin)}</p>` : ''}</div>${soustitre}`;

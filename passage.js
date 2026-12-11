@@ -57,6 +57,7 @@ async function passage(s, j) {
     clearTimeout(regard);
     let derniere = 0, fois = 0;
     const voirImage = () => {
+      if (!$('video')) return; // on a quitté l’écran
       const vues = Lecture.lireVideo($('video'));
       if (vues.length === 1) {
         fois = vues[0] === derniere ? fois + 1 : 1;
