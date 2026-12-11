@@ -4,14 +4,41 @@ const virgule = n => n.toFixed(1).replace('.', ',');
 async function emission() {
   const cles = new Set(await Stockage.cles());
   const disponibles = DATES.map((_, s) => s).filter(s => [...cles].some(c => c.startsWith(`${s}-`)));
+  const prets = {};
+  for (const s of disponibles) prets[s] = !!(await Montage.enCours(s, cles));
+  const aPreparer = disponibles.filter(s => !prets[s]);
   ecran.innerHTML = `<div class="page">
     <div class="entete"><button data-aller="#/">← Retour</button><h2>L’émission</h2></div>
-    <p class="doux">${disponibles.length ? 'Attention : les notes sont révélées pendant la diffusion.' : 'Rien à diffuser pour l’instant : aucune équipe n’a encore été filmée.'}</p>
-    <div class="entete"><button class="principal" id="tout" ${disponibles.length ? '' : 'disabled'}>▶ Lancer toute l’émission</button></div>
-    <div class="grille">${disponibles.map(s => `<button class="carte" data-revoir="${s}"><span class="date">${DATES[s]}</span><span class="equipe">${html(cuisine(s))}</span><span class="nom">${html(prenoms(s))}</span><span class="etat">Cette soirée seulement</span></button>`).join('')}</div>
+    <p class="doux">${disponibles.length ? 'Attention : les notes sont révélées pendant la diffusion. 15 minutes au maximum.' : 'Rien à diffuser pour l’instant : aucune équipe n’a encore été filmée.'}</p>
+    <div class="entete">
+      <button id="preparer" ${aPreparer.length ? '' : 'disabled'}>✨ Préparer le montage (internet)</button>
+      <button class="principal" id="tout" ${disponibles.length ? '' : 'disabled'}>▶ Lancer toute l’émission</button>
+    </div>
+    <p id="avance"></p>
+    <div class="grille">${disponibles.map(s => `<button class="carte ${prets[s] ? 'finie' : ''}" data-revoir="${s}"><span class="date">${DATES[s]}</span><span class="equipe">${html(cuisine(s))}</span><span class="nom">${html(prenoms(s))}</span><span class="etat">${prets[s] ? '✓ Montage prêt' : 'Pas encore montée (extraits automatiques)'}</span></button>`).join('')}</div>
   </div>`;
   document.getElementById('tout').onclick = () => diffuser(disponibles, cles, true);
-  ecran.querySelectorAll('[data-revoir]').forEach(b => b.onclick = () => diffuser([Number(b.dataset.revoir)], cles, false));
+  ecran.querySelectorAll('[data-revoir]').forEach(bouton => bouton.onclick = () => diffuser([Number(bouton.dataset.revoir)], cles, false));
+
+  const bouton = document.getElementById('preparer'), avance = document.getElementById('avance');
+  bouton.onclick = async () => {
+    const empeche = await Direct.empechement();
+    if (empeche) return void (avance.textContent = `Pas possible : ${empeche}.`);
+    bouton.disabled = true;
+    const veille = await resterAllume();
+    let sourdes = 0;
+    try {
+      for (const [rang, s] of aPreparer.entries()) {
+        sourdes += await Montage.preparer(s, cles, etape => { avance.textContent = `Soirée ${rang + 1} sur ${aPreparer.length} : ${etape}… Restez sur cet écran.`; });
+      }
+      if (!avance.isConnected) return;
+      await emission();
+      message(sourdes ? `Montage prêt, mais ${sourdes} réponse(s) n’ont pas pu être écoutées.` : 'Montage prêt !');
+    } catch (e) {
+      avance.textContent = `Le montage s’est arrêté : ${e.message}. Touchez de nouveau pour reprendre.`;
+      bouton.disabled = false;
+    } finally { veille?.release(); }
+  };
 }
 
 async function classement() {
@@ -33,19 +60,35 @@ async function classement() {
 
 async function diffuser(soirs, cles, avecClassement) {
   const sequences = [];
-  const carton = (sur, grand, voix = '', duree = 3500, potin = '') => sequences.push({ sur, grand, voix, duree, potin });
-  if (avecClassement) carton('Spécial Noël en famille', 'Le Dîner Presque Parfait', Voix.replique('ouverture'), 5000);
+  const carton = (sur, grand, voix = '', duree = 3500, potin = '', soustitre = '') => sequences.push({ sur, grand, voix, duree, potin, soustitre });
+  const dit = phrase => phrase?.son || '';
+  const avecLutin = (...apparition) => { sequences.at(-1).lutin = apparition; };
+  if (avecClassement) {
+    carton('Spécial Noël en famille', 'Le Dîner Presque Parfait', Voix.replique('ouverture'), 4000);
+    avecLutin('joie', 'C’est parti !', 'droite');
+  }
   for (const s of soirs) {
-    carton(`${DATES[s]} · ${cuisine(s)} aux fourneaux`, prenoms(s), Voix.replique('soiree', prenoms(s), s), config.anecdotes[s] ? 7000 : 4500, config.anecdotes[s]);
+    const liste = await Montage.reponses(s, cles);
+    const montage = (await Montage.enCours(s, cles)) || Montage.automatique(liste);
+    carton(`${DATES[s]} · ${cuisine(s)} aux fourneaux`, prenoms(s), montage.intro ? dit(montage.intro) : Voix.replique('soiree', prenoms(s), s), 3500, config.anecdotes[s], montage.intro?.texte);
+    avecLutin('coucou', Lutin.auHasard(['Qui va trembler ?', 'J’ai tout filmé !', 'Accrochez-vous !']), sequences.length % 2 ? 'gauche' : 'droite');
     config.questions.forEach((question, q) => {
-      const passages = jurys(s).filter(j => cles.has(`${s}-${j}-${q}`));
-      if (!passages.length) return;
-      carton(question.titre, question.texte, `${Voix.replique(question.titre, '', s)} ${question.texte}`);
-      passages.forEach(j => sequences.push({ cle: `${s}-${j}-${q}`, jury: config.membres[j], titre: `${question.titre} · ${config.equipes[j]}` }));
+      const moment = montage.moments[q];
+      if (!moment) return;
+      carton('', question.titre, '', 1100);
+      avecLutin(Lutin.auHasard(['joie', 'choc', 'malin']), '', 'traverse');
+      for (const extrait of moment.extraits) {
+        const r = liste.find(x => x.cle === extrait.cle);
+        sequences.push({ ...extrait, note: r.note, jury: config.membres[r.j], titre: config.equipes[r.j], question: question.titre });
+      }
+      const notes = liste.filter(r => r.q === q && r.note !== null).map(r => ({ nom: config.membres[r.j], note: r.note }));
+      const phrase = moment.commentaire;
+      if (notes.length) sequences.push({ verdict: notes, question: question.titre, voix: dit(phrase), soustitre: phrase?.texte || '', duree: phrase && !phrase.son ? 4000 : 2500 });
     });
+    if (montage.conclusion) carton(DATES[s], prenoms(s), dit(montage.conclusion), 2500, '', montage.conclusion.texte);
   }
   if (avecClassement) {
-    carton('Et maintenant…', 'Le classement !', Voix.replique('classement'), 4000);
+    carton('Et maintenant…', 'Le classement !', Voix.replique('classement'), 3000);
     sequences.push({ final: await classement() });
   }
 
@@ -63,7 +106,7 @@ async function diffuser(soirs, cles, avecClassement) {
   const taire = () => {
     clearTimeout(minuteur);
     Voix.taire();
-    video.onended = video.onerror = null;
+    video.onended = video.onerror = video.ontimeupdate = video.onloadedmetadata = null;
     video.pause();
   };
   nettoyage = () => {
@@ -94,34 +137,33 @@ async function diffuser(soirs, cles, avecClassement) {
     const seq = sequences[i];
     const suite = () => (i < sequences.length - 1 ? jouer(i + 1) : null);
 
+    const soustitre = seq.soustitre ? `<div class="soustitre">${html(seq.soustitre)}</div>` : '';
     if (seq.cle) {
-      const { video: blob, note, debut, reaction, son } = await Stockage.lire(seq.cle);
+      const { video: blob } = await Stockage.lire(seq.cle);
       if (moi !== tour) return;
       if (adresse) URL.revokeObjectURL(adresse);
       adresse = URL.createObjectURL(blob);
-      calque.innerHTML = `<div class="bandeau"><small>${html(seq.titre)}</small>${html(seq.jury)}</div>`;
+      calque.innerHTML = `<div class="volet"></div><div class="etiquette">${html(seq.question)}</div>${seq.note === null ? '' : `<div class="macaron">${seq.note}</div>`}
+        <div class="bandeau"><small>${html(seq.titre)}</small>${html(seq.jury)}</div>`;
+      Lutin.montrer(calque, ...Lutin.selonNote(seq.note), 'coin', 2.2); // il réagit au milieu de l'extrait
+      const fini = () => { video.ontimeupdate = video.onended = null; video.pause(); suite(); };
       video.src = adresse;
-      video.onended = () => {
-        // La réaction dite en direct ce soir-là est rejouée telle quelle.
-        if (reaction) {
-          calque.insertAdjacentHTML('beforeend', `${note === null ? '' : `<div class="pastille">${note}/10</div>`}<div class="soustitre">${html(reaction)}</div>`);
-          return plusTard(suite, son ? 1500 : 4500, son || '');
-        }
-        if (note === null) return suite();
-        // Un commentaire sur les notes extrêmes, et de temps en temps sur les autres.
-        const genre = note <= 5 ? 'note_basse' : note >= 9 ? 'note_haute' : 'note_moyenne';
-        const pique = genre !== 'note_moyenne' || i % 3 === 0 ? Voix.replique(genre) : '';
-        calque.insertAdjacentHTML('beforeend', `<div class="pastille">${note}/10</div>${pique ? `<div class="soustitre">${html(pique)}</div>` : ''}`);
-        plusTard(suite, 2500, pique);
-      };
-      video.onerror = () => plusTard(suite, 1500);
-      // saute la lecture de la question, déjà posée par la voix off
-      video.onloadedmetadata = () => { video.currentTime = debut || 0; };
+      // seulement l'extrait choisi au montage
+      video.onloadedmetadata = () => { video.currentTime = seq.debut; };
+      video.ontimeupdate = () => { if (video.currentTime >= seq.fin) fini(); };
+      video.onended = fini;
+      video.onerror = () => plusTard(suite, 1000);
       video.play().catch(() => {});
     } else if (seq.final) {
       montrerClassement(seq.final, 0);
+    } else if (seq.verdict) {
+      calque.innerHTML = `<div class="carton"><p class="sur">${html(seq.question)} : les notes</p>
+        <div class="verdict">${seq.verdict.map((v, k) => `<div style="animation-delay:${k * 0.15}s">${html(v.nom)}<b>${v.note}</b></div>`).join('')}</div></div>${soustitre}`;
+      Lutin.montrer(calque, ...Lutin.selonVerdict(seq.verdict.map(v => v.note)), seq.soustitre ? 'coin' : 'gauche', 0.7);
+      plusTard(suite, seq.duree, seq.voix);
     } else {
-      calque.innerHTML = `<div class="carton"><p class="sur">${html(seq.sur)}</p><p class="grand">${html(seq.grand)}</p>${seq.potin ? `<p class="potin">${html(seq.potin)}</p>` : ''}</div>`;
+      calque.innerHTML = `<div class="carton"><p class="sur">${html(seq.sur)}</p><p class="grand">${html(seq.grand)}</p>${seq.potin ? `<p class="potin">${html(seq.potin)}</p>` : ''}</div>${soustitre}`;
+      if (seq.lutin) Lutin.montrer(calque, ...seq.lutin);
       plusTard(suite, seq.duree, seq.voix);
     }
   }
@@ -137,6 +179,9 @@ async function diffuser(soirs, cles, avecClassement) {
           : `<div class="rang secret"><span>${k + 1}. ?</span></div>`;
       }).join('')}</div>
       ${devoiles < resultats.length ? '<button class="principal" id="devoiler">Dévoiler</button>' : ''}</div>`;
+    const gagne = devoiles === resultats.length && devoiles > 0;
+    Lutin.montrer(calque, ...(gagne ? ['joie', 'CHAMPIONS !'] : devoiles ? ['choc', 'Oh là là…'] : ['curieux', 'Roulement de tambour…']), 'coin');
+    if (gagne) Lutin.confettis(calque);
     if (devoiles) {
       const r = resultats[resultats.length - devoiles];
       const fini = devoiles === resultats.length;

@@ -162,6 +162,7 @@ async function reglages() {
     if (!confirm(`Effacer les ${cles.length} vidéos et leurs notes ? C’est définitif.`)) return;
     if (!confirm('Vraiment sûr ? À ne faire qu’après les essais, jamais pendant le séjour.')) return;
     for (const cle of cles) await Stockage.effacer(cle);
+    for (let s = 0; s < DATES.length; s++) await Stockage.ecrireMontage(s, null);
     config.anecdotes = ['', '', '', '', ''];
     await Stockage.ecrireReglages(config);
     await reglages();

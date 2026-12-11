@@ -70,9 +70,14 @@ async function passage(s, j) {
   }
   const arreterGuet = () => clearTimeout(regard);
 
+  const lutin = (humeur, bulle) => Lutin.montrer($('.plateau'), humeur, bulle);
+  let noteMontree = null;
+
   function afficherLue(note) {
     voir('.lue', note !== null);
     if (note !== null) $('.lue').textContent = `✓ Note lue : ${note}`;
+    if (note !== null && note !== noteMontree) lutin(...Lutin.selonNote(note));
+    noteMontree = note;
   }
 
   // Écran d'attente : on en profite pour vérifier que la caméra voit les cartes.
@@ -80,6 +85,7 @@ async function passage(s, j) {
   $('.aide').textContent = `${questions.length - q} questions, ${config.duree} secondes chacune. Pour noter, montrez votre carte à la caméra. Essayez maintenant !`;
   if (empeche) $('.aide').textContent += ` (Le père Noël ne réagira pas en direct : ${empeche}.)`;
   voir('#partir', true);
+  lutin('coucou', 'Serrez-vous, qu’on vous voie !');
   guetter(afficherLue);
 
   $('#partir').onclick = async () => {
@@ -100,6 +106,7 @@ async function passage(s, j) {
     voir('.chrono', false); voir('.jauge', false); voir('.notes', false);
     $('.question').innerHTML = `<small>${html(config.membres[j])} · ${q + 1} sur ${questions.length} · ${html(question.titre)}</small><b>${html(question.texte)}</b>`;
     $('.aide').textContent = 'Écoutez la question…';
+    lutin('curieux', Lutin.auHasard(['Attention, question !', 'Ouvrez les oreilles…', 'Pas de langue de bois !']));
 
     // La caméra tourne dès que la question apparaît.
     const type = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/webm;codecs=vp8,opus', 'video/webm']
@@ -123,6 +130,7 @@ async function passage(s, j) {
       try { micro = Direct.enregistrer(flux); } catch (e) { panne = 'le micro n’a pas pu être relu'; }
     }
     voir('.chrono', true); voir('.jauge', true);
+    if (note === null) lutin('malin', Lutin.auHasard(['Je vous écoute…', 'Allez, balancez !', 'Je note tout.']));
     const jauge = $('.jauge i');
     jauge.style.transition = 'none';
     jauge.style.width = '100%';
@@ -134,6 +142,7 @@ async function passage(s, j) {
       $('.aide').textContent = !question.note ? 'À vous !'
         : reste <= 7 && note === null ? 'Montrez votre carte !'
         : 'Répondez, puis montrez votre carte à la caméra.';
+      if (reste === 7 && question.note && note === null) lutin('choc', 'La carte, vite !');
       await attendre(1000);
       if (parti) return;
     }
@@ -167,6 +176,7 @@ async function passage(s, j) {
   // La pique en direct. En cas de panne, une réplique enregistrée à l'avance prend le relais.
   async function reagir(audio, question, reponse, garder) {
     $('.aide').textContent = '🎅 Le père Noël réfléchit…';
+    lutin('dodo', 'Il cherche ses lunettes…');
     let texte = '', son = null;
     try {
       ({ texte, son } = await Direct.reagir({
@@ -188,6 +198,7 @@ async function passage(s, j) {
     if (parti || !texte) return;
     $('.aide').textContent = '';
     $('.plateau').insertAdjacentHTML('beforeend', `<div class="soustitre">${html(texte)}</div>`);
+    lutin('joie', 'Hi hi hi !');
     const debut = performance.now();
     if (son) await Voix.dire(son);
     if (performance.now() - debut < 1000) await attendre(4000); // voix coupée : le temps de lire
@@ -197,6 +208,7 @@ async function passage(s, j) {
   // Secours si aucune carte n'a été vue : on la remontre (ou on touche la note).
   function rattraper() {
     voir('.notes', true);
+    lutin('curieux', 'Je n’ai rien vu !');
     $('.aide').textContent = 'Je n’ai pas vu votre carte. Remontrez-la à la caméra (ou touchez la note).';
     return new Promise(ok => {
       const choisir = n => {
@@ -224,6 +236,7 @@ async function passage(s, j) {
           : `<div class="notes">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button data-note="${n}">${n}</button>`).join('')}</div>`}
         ${panne ? `<p class="doux">Le père Noël en direct a eu un souci : ${html(panne)}.</p>` : ''}
         <button class="principal" data-aller="#/soir/${s}">Passer la tablette à l’équipe suivante</button></div>`;
+      lutin('joie', 'Bravo la brigade !');
       ecran.querySelectorAll('[data-ligne]').forEach(b => b.onclick = () => dessiner(Number(b.dataset.ligne)));
       ecran.querySelectorAll('[data-note]').forEach(b => b.onclick = async () => {
         const ligne = lignes.find(r => r.i === ouverte);

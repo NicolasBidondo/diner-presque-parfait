@@ -131,5 +131,5 @@ Une équipe vient de répondre à une question sur le repas préparé par une au
     });
   }
 
-  return { reagir, enregistrer, empechement, lireCles, complet };
+  return { reagir, enregistrer, empechement, lireCles, complet, appeler, parler, sansPiege };
 })();

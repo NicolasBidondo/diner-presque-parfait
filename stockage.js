@@ -27,6 +27,9 @@ const Stockage = (() => {
     // Les clés des deux IA, à part : elles ne partent jamais dans les copies de secours.
     lireCles: () => faire('reglages', 'readonly', s => s.get('cles')),
     ecrireCles: cles => faire('reglages', 'readwrite', s => (cles ? s.put(cles, 'cles') : s.delete('cles'))),
+    // Le montage préparé pour chaque soirée
+    lireMontage: s => faire('reglages', 'readonly', m => m.get(`montage-${s}`)),
+    ecrireMontage: (s, montage) => faire('reglages', 'readwrite', m => (montage ? m.put(montage, `montage-${s}`) : m.delete(`montage-${s}`))),
     cles: () => faire('reponses', 'readonly', s => s.getAllKeys()),
     lire: cle => faire('reponses', 'readonly', s => s.get(cle)),
     ecrire: (cle, valeur) => faire('reponses', 'readwrite', s => s.put(valeur, cle)),
