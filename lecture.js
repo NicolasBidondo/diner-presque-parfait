@@ -133,7 +133,7 @@ const Lecture = (() => {
   function lireVideo(video) {
     if (!video.videoWidth) return [];
     toile ||= document.createElement('canvas');
-    const l = Math.min(960, video.videoWidth), h = Math.round(video.videoHeight * l / video.videoWidth);
+    const l = Math.min(1280, video.videoWidth), h = Math.round(video.videoHeight * l / video.videoWidth);
     toile.width = l; toile.height = h;
     const ctx = toile.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(video, 0, 0, l, h);
