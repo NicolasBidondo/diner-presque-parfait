@@ -157,3 +157,21 @@ textarea { resize: vertical; min-height: 64px; }
   .lutin, .lutin.coin { width: 120px; }
   .lutin p { font-size: 14px; }
 }
+
+/* La caméra de la soirée : l'image n'est en miroir qu'avec la caméra de face */
+.plateau.tournage video { transform: none; }
+.plateau.tournage.selfie video { transform: scaleX(-1); }
+.moments { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; max-width: 760px; width: 100%; margin: 0 auto 10px; }
+.moments.cache { display: none; }
+.moments button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 6px; }
+.moments button small { opacity: .75; }
+.moments button.faite { background: #1f7a45; }
+
+/* Les enveloppes */
+.enveloppe { position: relative; width: 120px; height: 76px; margin: 0 auto 8px; background: #f8e8c6; border-radius: 6px; animation: grossit .5s both; }
+.enveloppe i { position: absolute; inset: 0 0 auto 0; height: 46px; background: #e2c58f; clip-path: polygon(0 0, 100% 0, 50% 100%); transform-origin: top; animation: ouvre .7s .5s forwards; }
+@keyframes ouvre { to { transform: scaleY(-.8); } }
+.notes-secretes { margin: 0 auto; border-collapse: separate; border-spacing: 8px; color: #fdf3dc; font-size: 20px; }
+.notes-secretes th { font-weight: 600; text-align: left; padding: 4px 10px; }
+.notes-secretes td { background: #f8e8c6; color: #a8141b; font: 700 30px Georgia, serif; text-align: center; border-radius: 10px; min-width: 96px; padding: 4px; }
+.notes-secretes tr + tr { animation: monte .4s both; }

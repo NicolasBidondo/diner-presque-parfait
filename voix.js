@@ -2,12 +2,10 @@
 const Voix = (() => {
   const REPLIQUES = {
     // Avant chaque question, pendant le passage filmé
-    'L’accueil': ['Ho ho ho ! Commençons par le commencement. Vous a-t-on ouvert la porte, ou avez-vous dû passer par la cheminée, comme moi ?', 'Ho ho ! Le sourire à l’entrée, mes enfants : sincère, ou juste pour rester sur ma liste des gentils ?'],
-    'L’ambiance': ['Parlons ambiance. Magie de Noël, ou salle d’attente chez le dentiste des rennes ?', 'La déco, maintenant. Trois guirlandes et une prière, ou mieux que chez moi au pôle Nord ?'],
-    'L’entrée': ['Voici venu le temps de l’entrée. Mise en bouche, ou mise en garde ?', 'Ho ho, l’entrée ! Celle qui décide si l’on reste, ou si l’on file manger les carottes des rennes.'],
-    'Le plat': ['Le plat de résistance. Avez-vous résisté, mes petits ?', 'Passons aux choses sérieuses : le plat. Et le père Noël s’y connaît, regardez mon ventre.'],
-    'Le dessert': ['Le dessert ! La dernière chance de se faire pardonner tout le reste.', 'Et le dessert ? Un cadeau du ciel, ou un morceau de charbon ?'],
-    'Le mot de la fin': ['C’est le moment de balancer. Avec amour, évidemment : je vous écoute, et je note tout.', 'Un dernier mot ? Rappelez-vous que ces gens dorment dans le même chalet que vous.'],
+    'La cuisine': ['Ho ho ! Passons à table. Avez-vous repris des trois plats, ou nourri discrètement le chien ?', 'La cuisine, mes enfants. Soyez francs : le père Noël a vu vos assiettes.'],
+    'La table': ['La déco, maintenant. Trois guirlandes et une prière, ou mieux que chez moi au pôle Nord ?', 'Parlons de la table. Magie de Noël, ou cantine des lutins ?'],
+    'L’animation': ['L’animation ! Avez-vous ri, ou fait semblant, comme moi devant les chaussettes en cadeau ?', 'Ho ho, le spectacle ! Mes rennes ont tout regardé par la fenêtre.'],
+    'Le petit secret': ['C’est le moment de balancer. Avec amour, évidemment : je vous écoute, et je note tout.', 'Un dernier mot ? Rappelez-vous que ces gens dorment dans le même chalet que vous.'],
 
     // Pendant l'émission
     ouverture: ['Ho ho ho ! Bonsoir les enfants, petits et très grands ! Ici le père Noël. J’ai tout vu, tout entendu, et bienvenue au Dîner Presque Parfait !'],
@@ -21,6 +19,8 @@ const Voix = (() => {
     note_basse: ['Ho là là. Même mes rennes ont détourné le regard.', 'Quelle sévérité ! Voilà quelqu’un qui aura du charbon sous le sapin.', 'C’est noté. Et ce ne sera jamais pardonné.', 'Je propose qu’on évite de les asseoir côte à côte au réveillon.'],
     note_moyenne: ['La note diplomatique. Celle qui permet de garder ses cadeaux.', 'Ni gentil, ni méchant. Un courage remarquable.', 'Poli. Très poli. Suspicieusement poli.', 'Traduction : on a connu mieux, mais on a connu la cantine des lutins.'],
     note_haute: ['Ho ho ! Quelle générosité ! Des chocolats auraient-ils circulé sous la table ?', 'Rien que ça ! Je veux la même chose dans ma hotte.', 'Une note pareille, ça sent la corruption et le vin chaud.', 'Attention, à ce niveau-là, on vous redemande de cuisiner à Pâques.'],
+    enveloppes: ['Ho ho ho ! Cinq soirées, cinq enveloppes. Il est temps de découvrir qui a mis quoi à qui.'],
+    enveloppe: ['L’enveloppe de {noms}.'],
     classement: ['L’heure est grave, mes enfants. Posez les fourchettes, éloignez les couteaux : voici le classement.'],
     devoile: ['Quelqu’un va faire la vaisselle avec beaucoup d’amertume.', 'Une place honorable, diront ceux qui ne l’ont pas eue.', 'Ça se resserre, et les regards aussi.', 'Si près du but. C’est presque pire.'],
     essai: ['Ho ho ho ! Ici le père Noël, et ce soir je ne ferai aucun cadeau.'],

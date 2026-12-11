@@ -60,13 +60,16 @@ const Sauvegarde = (() => {
   async function exporter(config, soir) {
     const fichiers = [], reponses = {};
     for (const cle of await Stockage.cles()) {
-      const [s, jury, q] = cle.split('-').map(Number);
+      const parts = cle.split('-');
+      const scene = parts[0] === 'scene';
+      const s = Number(parts[scene ? 1 : 0]);
       if (soir !== null && s !== soir) continue;
-      const { video, note, debut, reaction, son } = await Stockage.lire(cle);
-      const ext = video.type.includes('mp4') ? 'mp4' : 'webm';
-      const nom = `videos/soiree-${19 + s}_jury-equipe-${jury + 1}_question-${q + 1}.${ext}`;
+      const { video, son, segments, ...fiche } = await Stockage.lire(cle);
+      const ext = video.type.includes('webm') ? 'webm' : video.type.includes('quicktime') ? 'mov' : 'mp4';
+      const nom = scene ? `soiree/soiree-${19 + s}_${parts[2]}_${parts[3]}.${ext}`
+        : `videos/soiree-${19 + s}_jury-equipe-${Number(parts[1]) + 1}_question-${Number(parts[2]) + 1}.${ext}`;
       fichiers.push({ nom, blob: video });
-      reponses[cle] = { note, debut, fichier: nom, type: video.type, reaction };
+      reponses[cle] = { ...fiche, fichier: nom, type: video.type };
       if (son) {
         reponses[cle].son = nom.replace('videos/', 'pere-noel/').replace(/\w+$/, 'mp3');
         fichiers.push({ nom: reponses[cle].son, blob: son });
@@ -89,7 +92,8 @@ const Sauvegarde = (() => {
     for (const [cle, r] of Object.entries(reponses)) {
       const video = new Blob([fichiers.get(r.fichier)], { type: r.type });
       const son = r.son && new Blob([fichiers.get(r.son)], { type: 'audio/mpeg' });
-      await Stockage.ecrire(cle, { video, note: r.note, debut: r.debut, ...(r.reaction && { reaction: r.reaction }), ...(son && { son }) });
+      const { fichier, type, son: _, ...fiche } = r;
+      await Stockage.ecrire(cle, { ...fiche, video, ...(son && { son }) });
     }
     await Stockage.ecrireReglages(config);
     return { config, nombre: Object.keys(reponses).length };

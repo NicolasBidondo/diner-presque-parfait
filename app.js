@@ -7,13 +7,12 @@ const CONFIG_DEPART = {
   duree: 20, // secondes de réponse par question
   anecdotes: ['', '', '', '', ''], // petite phrase lue par la voix off, soir par soir
   ordre: [0, 1, 2, 3, 4], // équipe aux fourneaux, soir par soir
+  format: 2, // trois notes secrètes et la caméra de la soirée
   questions: [
-    { titre: 'L’accueil', texte: 'Comment avez-vous été accueillis ce soir ?', note: true },
-    { titre: 'L’ambiance', texte: 'La table, la déco, l’animation : qu’en avez-vous pensé ?', note: true },
-    { titre: 'L’entrée', texte: 'Alors, cette entrée ?', note: true },
-    { titre: 'Le plat', texte: 'Parlez-nous du plat.', note: true },
-    { titre: 'Le dessert', texte: 'Et le dessert, verdict ?', note: true },
-    { titre: 'Le mot de la fin', texte: 'Un conseil, une anecdote, un petit tacle ?', note: false },
+    { titre: 'La cuisine', texte: 'Alors, ces plats : l’entrée, le plat, le dessert ?', note: true },
+    { titre: 'La table', texte: 'La table et la décoration : qu’en pensez-vous ?', note: true },
+    { titre: 'L’animation', texte: 'Et l’animation de la soirée ?', note: true },
+    { titre: 'Le petit secret', texte: 'Entre nous : qu’est-ce que vous n’avez pas osé dire à table ?', note: false },
   ],
 };
 
@@ -25,6 +24,12 @@ const aller = adresse => { location.hash = adresse; };
 const cuisine = soir => config.equipes[config.ordre[soir]];
 const prenoms = soir => config.membres[config.ordre[soir]];
 const jurys = soir => config.equipes.map((_, i) => i).filter(i => i !== config.ordre[soir]);
+// Les réglages gardés sur la tablette, mis au format du moment.
+function adapter(gardes) {
+  const reglages = { ...structuredClone(CONFIG_DEPART), ...gardes };
+  if (gardes && gardes.format !== 2) Object.assign(reglages, { format: 2, questions: structuredClone(CONFIG_DEPART.questions) });
+  return reglages;
+}
 const nbReponses = (cles, soir, jury) => config.questions.filter((_, q) => cles.has(`${soir}-${jury}-${q}`)).length;
 
 function message(texte) {
@@ -42,11 +47,12 @@ async function accueil() {
   const cles = new Set(await Stockage.cles());
   const cartes = DATES.map((date, s) => {
     const faits = jurys(s).filter(j => nbReponses(cles, s, j) === config.questions.length).length;
+    const prises = prisesDe(cles, s).length;
     return `<button class="carte ${faits === 4 ? 'finie' : ''}" data-aller="#/soir/${s}">
       <span class="date">${date}</span>
       <span class="equipe">${html(cuisine(s))}</span>
       <span class="nom">${html(prenoms(s))}</span>
-      <span class="etat">${faits === 4 ? '✓ Les 4 équipes ont voté' : `${faits} équipe(s) sur 4 ont voté`}</span>
+      <span class="etat">${faits === 4 ? '✓ Les 4 équipes ont voté' : `${faits} équipe(s) sur 4 ont voté`} · ${prises} prise(s)</span>
     </button>`;
   }).join('');
   ecran.innerHTML = `<div class="page">
@@ -58,7 +64,7 @@ async function accueil() {
       <button class="carte" data-aller="#/emission">
         <span class="date">Jeudi 24 décembre</span>
         <span class="nom">🎬 L’émission</span>
-        <span class="etat">Les vidéos, les notes et le classement</span>
+        <span class="etat">Les épisodes, les enveloppes et le classement</span>
       </button>
     </div>
   </div>`;
@@ -76,7 +82,16 @@ async function soiree(s) {
   ecran.innerHTML = `<div class="page">
     <div class="entete"><button data-aller="#/">← Retour</button>
       <div><h2>${DATES[s]}</h2><p class="doux">Aux fourneaux : ${html(cuisine(s))} (${html(prenoms(s))})</p></div></div>
-    <p>Quelle équipe passe devant la caméra ?</p>
+    <h3>1. Pendant la soirée : filmez l’histoire</h3>
+    <div class="entete"><button class="principal" data-aller="#/camera/${s}">🎥 La caméra de la soirée</button>
+      <span class="doux">${prisesDe(cles, s).length} prise(s) · ${new Set(prisesDe(cles, s).map(p => p.moment)).size} moment(s) sur ${SCENES.length}</span></div>
+    <div class="entete">
+      <label>Une vidéo filmée au téléphone ? Elle va dans<select id="moment">${SCENES.map(m => `<option value="${m.id}">${m.titre}</option>`).join('')}</select></label>
+      <button id="importer">📁 Choisir la vidéo</button>
+      <input type="file" id="videos" accept="video/*" multiple class="cache">
+    </div>
+    <h3>2. Après le repas : les apartés et les notes secrètes</h3>
+    <p>Chaque équipe invitée passe seule devant la tablette, à l’abri des regards.</p>
     <div class="grille">${cartes}</div>
     <label>Le potin de la soirée, qui s’affichera à l’écran le 24 (facultatif)
       <textarea id="anecdote" placeholder="Exemple : le gratin a été sauvé in extremis par les pompiers du salon.">${html(config.anecdotes[s])}</textarea></label>
@@ -91,6 +106,16 @@ async function soiree(s) {
     aller(`#/passage/${s}/${j}`);
   });
   document.getElementById('copie').onclick = () => copier(s);
+  const choix = document.getElementById('videos');
+  document.getElementById('importer').onclick = () => choix.click();
+  choix.onchange = async () => {
+    const moment = document.getElementById('moment').value;
+    try {
+      const n = await ajouterVideos(s, moment, [...choix.files]);
+      await soiree(s);
+      message(`${n} vidéo(s) ajoutée(s).`);
+    } catch (e) { message(e.message); }
+  };
   document.getElementById('anecdote').onchange = async e => {
     config.anecdotes[s] = e.target.value.trim();
     await Stockage.ecrireReglages(config);
@@ -199,7 +224,7 @@ async function reglages() {
     if (!fichier.files[0] || !confirm('Reprendre cette copie ? Elle remplace les réponses qu’elle contient.')) return;
     try {
       const resultat = await Sauvegarde.restaurer(fichier.files[0]);
-      config = resultat.config;
+      config = adapter(resultat.config);
       await reglages();
       message(`${resultat.nombre} vidéo(s) reprise(s).`);
     } catch (e) { message(e.message); }
@@ -225,7 +250,7 @@ async function essayerDirect(bouton, resultat) {
     const audio = await stop();
     flux.getTracks().forEach(t => t.stop());
     resultat.textContent = '🎅 Le père Noël réfléchit…';
-    const r = await Direct.reagir({ audio, question: 'Et le dessert, verdict ?', note: 7, jury: config.membres[0], cuisiniers: config.membres[1], potin: '' });
+    const r = await Direct.reagir({ audio, question: 'Et le dessert, verdict ?', jury: config.membres[0], cuisiniers: config.membres[1], potin: '' });
     if (!resultat.isConnected) return;
     resultat.innerHTML = `J’ai entendu : « ${html(r.entendu || 'rien')} »<br><b>${html(r.texte)}</b><br>Prêt en ${virgule(r.secondes)} secondes.`;
     if (r.son) await Voix.dire(r.son);
@@ -243,6 +268,7 @@ async function afficher() {
   const [, page, a, b] = location.hash.split('/');
   window.scrollTo(0, 0);
   if (page === 'soir') return soiree(Number(a));
+  if (page === 'camera') return camera(Number(a));
   if (page === 'passage') return passage(Number(a), Number(b));
   if (page === 'reglages') return reglages();
   if (page === 'emission') return emission();
@@ -255,7 +281,7 @@ document.addEventListener('click', e => {
 });
 
 window.addEventListener('load', async () => {
-  config = { ...structuredClone(CONFIG_DEPART), ...(await Stockage.lireReglages()) };
+  config = adapter(await Stockage.lireReglages());
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
   window.addEventListener('hashchange', afficher);

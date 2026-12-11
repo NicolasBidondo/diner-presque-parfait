@@ -76,7 +76,7 @@ async function passage(s, j) {
   function afficherLue(note) {
     voir('.lue', note !== null);
     if (note !== null) $('.lue').textContent = `✓ Note lue : ${note}`;
-    if (note !== null && note !== noteMontree) lutin(...Lutin.selonNote(note));
+    if (note !== null && note !== noteMontree) lutin('malin', 'Chut ! Dans l’enveloppe.');
     noteMontree = note;
   }
 
@@ -180,7 +180,7 @@ async function passage(s, j) {
     let texte = '', son = null;
     try {
       ({ texte, son } = await Direct.reagir({
-        audio, question: question.texte, note: reponse.note,
+        audio, question: question.texte,
         jury: config.membres[j], cuisiniers: prenoms(s), potin: config.anecdotes[s], signal: arret.signal,
       }));
       if (parti) return;
@@ -190,10 +190,6 @@ async function passage(s, j) {
     } catch (e) {
       if (parti) return;
       panne = e.message;
-      if (reponse.note !== null) {
-        texte = Voix.replique(reponse.note <= 5 ? 'note_basse' : reponse.note >= 9 ? 'note_haute' : 'note_moyenne');
-        son = texte;
-      }
     }
     if (parti || !texte) return;
     $('.aide').textContent = '';
@@ -230,7 +226,7 @@ async function passage(s, j) {
       if (questions[i].note) lignes.push({ i, ...(await Stockage.lire(`${s}-${j}-${i}`)) });
     }
     const dessiner = ouverte => {
-      $('.plateau').innerHTML = `<div class="carton"><p class="sur">Merci ! Voici vos notes</p>
+      $('.plateau').innerHTML = `<div class="carton"><p class="sur">Vos notes secrètes, à l’abri des regards</p>
         <div class="bilan">${lignes.map(r => `<button data-ligne="${r.i}">${html(questions[r.i].titre)} : <b>${r.note}</b></button>`).join('')}</div>
         ${ouverte === null ? '<p class="doux">Une note mal lue ? Touchez-la pour la corriger.</p>'
           : `<div class="notes">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button data-note="${n}">${n}</button>`).join('')}</div>`}
