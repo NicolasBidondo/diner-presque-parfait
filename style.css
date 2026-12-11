@@ -179,3 +179,5 @@ textarea { resize: vertical; min-height: 64px; }
 .podium .rang.nouvelle { z-index: 2; transform: scale(1.07); box-shadow: 0 0 0 4px #fdf3dc, 0 10px 34px rgba(240,189,85,.8); }
 .scene .carton.fin-soiree { padding-bottom: 220px; }
 .fin-soiree .grand { margin: 4px 0 10px; }
+.tampon { display: inline-block; margin-top: 12px; padding: 6px 30px; border: 7px solid #ff5a5a; border-radius: 14px; color: #ff5a5a; font: 900 56px Georgia, serif; transform: rotate(-9deg); animation: tamponne .45s 2s cubic-bezier(.3,1.6,.5,1) both; }
+@keyframes tamponne { from { transform: scale(4) rotate(12deg); opacity: 0; } }

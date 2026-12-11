@@ -19,11 +19,13 @@ const Voix = (() => {
     note_basse: ['Ho là là. Même mes rennes ont détourné le regard.', 'Quelle sévérité ! Voilà quelqu’un qui aura du charbon sous le sapin.', 'C’est noté. Et ce ne sera jamais pardonné.', 'Je propose qu’on évite de les asseoir côte à côte au réveillon.'],
     note_moyenne: ['La note diplomatique. Celle qui permet de garder ses cadeaux.', 'Ni gentil, ni méchant. Un courage remarquable.', 'Poli. Très poli. Suspicieusement poli.', 'Traduction : on a connu mieux, mais on a connu la cantine des lutins.'],
     note_haute: ['Ho ho ! Quelle générosité ! Des chocolats auraient-ils circulé sous la table ?', 'Rien que ça ! Je veux la même chose dans ma hotte.', 'Une note pareille, ça sent la corruption et le vin chaud.', 'Attention, à ce niveau-là, on vous redemande de cuisiner à Pâques.'],
-    classement: ['L’heure est grave, mes enfants. Posez les fourchettes, éloignez les couteaux : voici le classement.'],
     devoile: ['Quelqu’un va faire la vaisselle avec beaucoup d’amertume.', 'Une place honorable, diront ceux qui ne l’ont pas eue.', 'Ça se resserre, et les regards aussi.', 'Si près du but. C’est presque pire.'],
     essai: ['Ho ho ho ! Ici le père Noël, et ce soir je ne ferai aucun cadeau.'],
     noms: ['{noms} !'],
-    gagnant: ['Ho ho ho ! Victoire pour {noms} ! La modestie n’est plus du tout à l’ordre du jour. Joyeux Noël à tous !'],
+    gagnant: ['Ho ho ho ! Victoire pour {noms} ! La modestie n’est plus du tout à l’ordre du jour.'],
+    gagnants: ['Ho ho ho ! Égalité au sommet ! Il va falloir partager la couronne.'],
+    dernier: ['Annonce officielle du père Noël. Bons derniers : {noms} ! Le gage est pour vous. Joyeux Noël à tous !'],
+    derniers: ['Annonce officielle du père Noël : égalité tout en bas ! Le gage sera collectif. Joyeux Noël à tous !'],
   };
 
   const compteurs = {};

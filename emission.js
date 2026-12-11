@@ -115,12 +115,18 @@ async function diffuser(soirs, cles, entiere) {
     scores[s] = globale;
     sequences.push({ avant, apres: ordonner(scores), nouveau: s, voix: Voix.replique('devoile'), duree: 6500 });
   }
+  // Après la dernière soirée : les champions, puis l'annonce officielle du bon dernier.
   const resultats = ordonner(scores).filter(x => x.score !== null);
   if (entiere && resultats.length) {
-    carton('Et le grand gagnant est…', 'Roulement de tambour', Voix.replique('classement'), 2500);
-    avecLutin('curieux', 'Je tremble !', 'droite');
-    const gagnants = resultats.filter(x => rangDe(resultats, x) === 1);
-    sequences.push({ gagnant: gagnants.map(x => x.nom).join(' et '), score: resultats[0].score });
+    const premiers = resultats.filter(x => rangDe(resultats, x) === 1);
+    const derniers = resultats.filter(x => rangDe(resultats, x) === rangDe(resultats, resultats.at(-1)));
+    // À égalité : une annonce commune, puis les noms de chacun.
+    const annonce = (seul, exAequo, liste) => (liste.length === 1 ? Voix.replique(seul, liste[0].nom)
+      : [Voix.replique(exAequo), ...liste.map(x => Voix.replique('noms', x.nom))]);
+    sequences.push({ gagnants: premiers, voix: annonce('gagnant', 'gagnants', premiers), duree: 8000 });
+    if (derniers[0].score.toFixed(1) !== premiers[0].score.toFixed(1)) {
+      sequences.push({ derniers, voix: annonce('dernier', 'derniers', derniers) });
+    }
   }
 
   ecran.innerHTML = `<div class="scene">
@@ -214,12 +220,20 @@ async function diffuser(soirs, cles, entiere) {
     } else if (seq.apres) {
       montrerClassement(seq);
       plusTard(suite, seq.duree, seq.voix);
-    } else if (seq.gagnant) {
-      calque.innerHTML = `<div class="carton"><p class="sur">Le meilleur dîner de la semaine</p><p class="grand">🏆 ${html(seq.gagnant)}</p>
-        <p class="moyenne globale"><b>${virgule(seq.score)}</b>/10</p></div>`;
+    } else if (seq.gagnants) {
+      calque.innerHTML = `<div class="carton"><p class="sur">Le meilleur dîner de la semaine</p>
+        ${seq.gagnants.map(x => `<p class="grand">🏆 ${html(x.nom)}</p>`).join('')}
+        <p class="moyenne globale"><b>${virgule(seq.gagnants[0].score)}</b>/10</p></div>`;
       Lutin.montrer(calque, 'joie', 'CHAMPIONS !', 'coin');
       Lutin.confettis(calque);
-      Voix.dire(Voix.replique('gagnant', seq.gagnant));
+      plusTard(suite, seq.duree, seq.voix);
+    } else if (seq.derniers) {
+      calque.innerHTML = `<div class="carton"><p class="sur">Annonce officielle · bon dernier</p>
+        ${seq.derniers.map(x => `<p class="grand">${html(x.nom)}</p>`).join('')}
+        <p class="moyenne"><b>${virgule(seq.derniers[0].score)}</b>/10</p>
+        <div class="tampon">GAGE !</div></div>`;
+      Lutin.montrer(calque, 'malin', 'Au gage ! Au gage !', 'coin', 1.5);
+      Voix.dire(seq.voix);
     } else {
       calque.innerHTML = `<div class="carton"><p class="sur">${html(seq.sur)}</p><p class="grand">${html(seq.grand)}</p>${seq.potin ? `<p class="potin">${html(seq.potin)}</p>` : ''}</div>${soustitre}`;
       if (seq.lutin) Lutin.montrer(calque, ...seq.lutin);
