@@ -167,11 +167,15 @@ textarea { resize: vertical; min-height: 64px; }
 .moments button small { opacity: .75; }
 .moments button.faite { background: #1f7a45; }
 
-/* Les enveloppes */
-.enveloppe { position: relative; width: 120px; height: 76px; margin: 0 auto 8px; background: #f8e8c6; border-radius: 6px; animation: grossit .5s both; }
-.enveloppe i { position: absolute; inset: 0 0 auto 0; height: 46px; background: #e2c58f; clip-path: polygon(0 0, 100% 0, 50% 100%); transform-origin: top; animation: ouvre .7s .5s forwards; }
-@keyframes ouvre { to { transform: scaleY(-.8); } }
-.notes-secretes { margin: 0 auto; border-collapse: separate; border-spacing: 8px; color: #fdf3dc; font-size: 20px; }
-.notes-secretes th { font-weight: 600; text-align: left; padding: 4px 10px; }
-.notes-secretes td { background: #f8e8c6; color: #a8141b; font: 700 30px Georgia, serif; text-align: center; border-radius: 10px; min-width: 96px; padding: 4px; }
-.notes-secretes tr + tr { animation: monte .4s both; }
+/* Moyennes, bilan de soirée et classement animé */
+.moyenne { color: #fdf3dc; font: 600 28px Georgia, serif; margin: 14px 0 0; animation: grossit .5s 1s cubic-bezier(.3,1.7,.5,1) both; }
+.moyenne b { color: #f0bd55; font-size: 62px; margin: 0 6px 0 12px; }
+.moyenne.globale b { font-size: 78px; }
+.moyenne.globale { animation-delay: 1.6s; }
+.podium { position: relative; width: min(720px, 86vw); height: 360px; margin: 0 auto; }
+.podium .rang { position: absolute; left: 0; right: 0; top: calc(var(--rang) * 72px); height: 62px; transition: top 1.4s cubic-bezier(.5,1.5,.4,1), opacity .5s, transform .5s; animation: none; }
+.podium .rang i { font-style: normal; display: inline-block; min-width: 38px; }
+.podium .rang.attente { opacity: .35; filter: grayscale(1); }
+.podium .rang.nouvelle { z-index: 2; transform: scale(1.07); box-shadow: 0 0 0 4px #fdf3dc, 0 10px 34px rgba(240,189,85,.8); }
+.scene .carton.fin-soiree { padding-bottom: 220px; }
+.fin-soiree .grand { margin: 4px 0 10px; }

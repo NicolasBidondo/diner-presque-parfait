@@ -76,7 +76,7 @@ async function passage(s, j) {
   function afficherLue(note) {
     voir('.lue', note !== null);
     if (note !== null) $('.lue').textContent = `✓ Note lue : ${note}`;
-    if (note !== null && note !== noteMontree) lutin('malin', 'Chut ! Dans l’enveloppe.');
+    if (note !== null && note !== noteMontree) lutin('malin', 'Chut ! Rendez-vous le 24.');
     noteMontree = note;
   }
 

@@ -60,7 +60,16 @@ const Lutin = (() => {
     dans.append(lutin);
   }
 
-  // Devant une enveloppe : il remarque surtout les écarts.
+  // Sa tête et son mot selon une note
+  function selonNote(note) {
+    if (note === null || note === undefined) return ['malin', auHasard(['Oh la balance !', 'Ça, c’est envoyé.', 'Je répète tout !'])];
+    if (note <= 4) return ['triste', auHasard(['Aïe aïe aïe !', 'Je me cache !', 'Snif…'])];
+    if (note <= 6) return ['malin', auHasard(['Mouais…', 'Diplomate !', 'Ça se discute.'])];
+    if (note <= 8) return ['joie', auHasard(['Pas mal !', 'Miam !', 'On en reprend ?'])];
+    return ['choc', auHasard(['WAOUH !', 'Combien ?!', 'C’est louche !'])];
+  }
+
+  // Devant les quatre notes d'un critère : il remarque surtout les écarts.
   function selonVerdict(notes) {
     const bas = Math.min(...notes), haut = Math.max(...notes);
     if (haut - bas >= 4) return ['choc', 'Ils ont mangé la même chose ?!'];
@@ -75,5 +84,5 @@ const Lutin = (() => {
       `<i style="left:${Math.random() * 100}%;background:${couleurs[k % 5]};animation-delay:${Math.random() * 2}s;animation-duration:${2.5 + Math.random() * 2}s"></i>`).join('')}</div>`);
   }
 
-  return { montrer, selonVerdict, confettis, auHasard };
+  return { montrer, selonNote, selonVerdict, confettis, auHasard };
 })();

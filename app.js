@@ -64,7 +64,7 @@ async function accueil() {
       <button class="carte" data-aller="#/emission">
         <span class="date">Jeudi 24 décembre</span>
         <span class="nom">🎬 L’émission</span>
-        <span class="etat">Les épisodes, les enveloppes et le classement</span>
+        <span class="etat">Les épisodes, les notes et le classement</span>
       </button>
     </div>
   </div>`;
