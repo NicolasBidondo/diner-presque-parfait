@@ -135,7 +135,7 @@ async function passage(s, j) {
       afficherLue(n);
     });
 
-    // Même réplique pour les 4 équipes du soir, donc même durée pour tout le monde.
+    // Même réplique pour toutes les équipes du soir, donc même durée pour tout le monde.
     if (config.voix) await Voix.dire(`${Voix.replique(question.titre, '', s)} ${question.texte}`);
     if (performance.now() - depart < 2000) await attendre(3000); // pas d'enregistrement pour cette phrase : temps de lecture
     else await attendre(3000);

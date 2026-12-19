@@ -1,7 +1,9 @@
+const CUISINENT = 5; // les équipes qui passent aux fourneaux, une par soir
 const DATES = ['Samedi 19 décembre', 'Dimanche 20 décembre', 'Lundi 21 décembre', 'Mardi 22 décembre', 'Mercredi 23 décembre'];
 const CONFIG_DEPART = {
-  equipes: [1, 2, 3, 4, 5].map(n => `Équipe ${n}`),
-  membres: ['Capi · Sandrine · Élodie', 'Xan · Maïka · Iban', 'Christelle · Lorea · Dominique', 'Elena · Yohan B · Annie', 'Katixa · Yohan · Nicolas'],
+  // Les 5 premières cuisinent ; les petits (la 6e) notent seulement.
+  equipes: [...[1, 2, 3, 4, 5].map(n => `Équipe ${n}`), 'Les petits'],
+  membres: ['Capi · Sandrine · Élodie', 'Xan · Maïka · Iban', 'Christelle · Lorea · Dominique', 'Elena · Yohan B · Annie', 'Katixa · Yohan · Nicolas', 'Leila · Mathis · Lou · Kenzia'],
   voix: true,
   direct: false, // le père Noël réagit en direct (demande internet et deux clés)
   duree: 20, // secondes de réponse par question
@@ -29,6 +31,10 @@ const jurys = soir => config.equipes.map((_, i) => i).filter(i => i !== config.o
 function adapter(gardes) {
   const reglages = { ...structuredClone(CONFIG_DEPART), ...gardes };
   if (gardes && gardes.format !== 2) Object.assign(reglages, { format: 2, questions: structuredClone(CONFIG_DEPART.questions) });
+  // Une équipe ajoutée depuis (les petits) rejoint les réglages déjà gardés.
+  for (const champ of ['equipes', 'membres']) {
+    if (reglages[champ].length < CONFIG_DEPART[champ].length) reglages[champ] = [...reglages[champ], ...CONFIG_DEPART[champ].slice(reglages[champ].length)];
+  }
   return reglages;
 }
 const nbReponses = (cles, soir, jury) => config.questions.filter((_, q) => cles.has(`${soir}-${jury}-${q}`)).length;
@@ -48,12 +54,13 @@ async function accueil() {
   const cles = new Set(await Stockage.cles());
   const cartes = DATES.map((date, s) => {
     const faits = jurys(s).filter(j => nbReponses(cles, s, j) === config.questions.length).length;
+    const total = jurys(s).length;
     const prises = prisesDe(cles, s).length;
-    return `<button class="carte ${faits === 4 ? 'finie' : ''}" data-aller="#/soir/${s}">
+    return `<button class="carte ${faits === total ? 'finie' : ''}" data-aller="#/soir/${s}">
       <span class="date">${date}</span>
       <span class="equipe">${html(cuisine(s))}</span>
       <span class="nom">${html(prenoms(s))}</span>
-      <span class="etat">${faits === 4 ? '✓ Les 4 équipes ont voté' : `${faits} équipe(s) sur 4 ont voté`} · ${prises} prise(s)</span>
+      <span class="etat">${faits === total ? `✓ Les ${total} équipes ont voté` : `${faits} équipe(s) sur ${total} ont voté`} · ${prises} prise(s)</span>
     </button>`;
   }).join('');
   ecran.innerHTML = `<div class="page">
@@ -158,12 +165,13 @@ async function reglages() {
     </div>
     <div class="entete"><button id="essai-direct">🎙 Essayer : parlez 6 secondes</button><button id="oublier">Oublier les clés</button></div>
     <p id="resultat-direct"></p>
-    <h3>Les 5 équipes</h3>
+    <h3>Les équipes</h3>
+    <p class="doux">${html(config.equipes[CUISINENT])} ne cuisinent pas : ils notent chaque soir.</p>
     <div class="grille">${config.equipes.map((nom, i) => `<label>${html(nom)}<input data-membres="${i}" value="${html(config.membres[i])}"></label>`).join('')}</div>
     <h3>Qui cuisine quel soir ?</h3>
     ${verrou ? '<p class="doux">L’ordre est bloqué depuis le premier enregistrement.</p>' : ''}
     <div class="grille">${DATES.map((d, s) => `<label>${d}<select data-soir="${s}" ${verrou ? 'disabled' : ''}>
-      ${config.equipes.map((nom, i) => `<option value="${i}" ${config.ordre[s] === i ? 'selected' : ''}>${html(nom)}</option>`).join('')}
+      ${config.equipes.slice(0, CUISINENT).map((nom, i) => `<option value="${i}" ${config.ordre[s] === i ? 'selected' : ''}>${html(nom)}</option>`).join('')}
     </select></label>`).join('')}</div>
     <h3>Les questions</h3>
     ${config.questions.map((q, i) => `<label>${html(q.titre)} ${q.note ? '(notée sur 10)' : '(sans note)'}<textarea data-question="${i}">${html(q.texte)}</textarea></label>`).join('')}
@@ -180,7 +188,7 @@ async function reglages() {
 
   document.getElementById('enregistrer').onclick = async () => {
     const ordre = [...ecran.querySelectorAll('[data-soir]')].map(x => Number(x.value));
-    if (new Set(ordre).size !== 5) return message('Chaque équipe doit cuisiner un seul soir.');
+    if (new Set(ordre).size !== CUISINENT) return message('Chaque équipe doit cuisiner un seul soir.');
     config.ordre = ordre;
     config.voix = document.getElementById('voix').value === 'oui';
     config.duree = Number(document.getElementById('duree').value);

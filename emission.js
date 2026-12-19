@@ -59,7 +59,7 @@ async function notesDe(s) {
   return { criteres, globale: moyenne(criteres.filter(c => c.moyenne !== null).map(c => c.moyenne)) };
 }
 
-// Les cinq équipes : les mieux notées d'abord, puis celles qui attendent encore, dans l'ordre des soirées.
+// Les cinq équipes qui cuisinent : les mieux notées d'abord, puis celles qui attendent encore, dans l'ordre des soirées.
 function ordonner(scores) {
   return DATES.map((_, s) => ({ s, nom: prenoms(s), score: scores[s] ?? null }))
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.s - b.s);
