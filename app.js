@@ -78,8 +78,41 @@ async function accueil() {
   </div>`;
 }
 
+// Une photo du menu, redressée et allégée : assez nette pour être lue, assez légère pour la tablette.
+async function reduirePhoto(fichier) {
+  let image;
+  try { image = await createImageBitmap(fichier, { imageOrientation: 'from-image' }); } catch {
+    image = await new Promise((ok, ko) => Object.assign(new Image(), { onload() { ok(this); }, onerror: () => ko(new Error('Cette image ne s’ouvre pas.')), src: URL.createObjectURL(fichier) }));
+  }
+  const largeur = image.width || image.naturalWidth, hauteur = image.height || image.naturalHeight;
+  const echelle = Math.min(1, 2000 / Math.max(largeur, hauteur));
+  const toile = Object.assign(document.createElement('canvas'), { width: Math.round(largeur * echelle), height: Math.round(hauteur * echelle) });
+  toile.getContext('2d').drawImage(image, 0, 0, toile.width, toile.height);
+  return new Promise(ok => toile.toBlob(ok, 'image/jpeg', 0.88));
+}
+
+// Le père Noël lit la carte (internet et les deux clés) ; les plats lus remplissent les cases vides.
+async function faireLireMenu(s) {
+  const carte = await Stockage.lireCarte(s);
+  if (!carte) return;
+  const empeche = await Direct.empechement();
+  if (empeche) return message(`Photos gardées. Le père Noël les lira plus tard : ${empeche}.`);
+  message('Le père Noël met ses lunettes et lit le menu…');
+  try {
+    Object.assign(carte, await Montage.lireCarte(s, carte.images));
+    await Stockage.ecrireCarte(s, carte);
+    const saisi = { ...config.menus[s] };
+    ['entree', 'plat', 'dessert'].forEach((nom, k) => { if (!saisi[nom] && carte.plats[k]) saisi[nom] = carte.plats[k]; });
+    config.menus[s] = saisi;
+    await Stockage.ecrireReglages(config);
+    if (location.hash === `#/soir/${s}`) await soiree(s);
+    message('Menu lu par le père Noël !');
+  } catch (e) { message(`La lecture du menu a échoué : ${e.message}`); }
+}
+
 async function soiree(s) {
   const cles = new Set(await Stockage.cles());
+  const carte = await Stockage.lireCarte(s);
   const total = config.questions.length;
   const cartes = jurys(s).map(j => {
     const n = nbReponses(cles, s, j);
@@ -98,6 +131,13 @@ async function soiree(s) {
       <button id="importer">📁 Choisir la vidéo</button>
       <input type="file" id="videos" accept="video/*" multiple class="cache">
     </div>
+    <div class="entete">
+      <button id="photos-menu">🖼 ${carte ? 'Remplacer les photos du menu' : 'Ajouter des photos du menu'}</button>
+      <input type="file" id="fichiers-menu" accept="image/*" multiple class="cache">
+      ${carte ? `<button id="lire-menu">📖 ${carte.presentation ? 'Faire relire le menu' : 'Faire lire le menu'} au père Noël</button><button id="retirer-menu">Retirer les photos</button>` : ''}
+    </div>
+    ${carte ? `<div class="vignettes">${carte.images.map((_, k) => `<img data-vignette="${k}" alt="Menu, photo ${k + 1}">`).join('')}</div>
+      <p class="doux" id="etat-menu">${carte.presentation ? `🎅 « ${html(carte.presentation)} »` : 'Le père Noël n’a pas encore lu ce menu (il faut internet).'}</p>` : ''}
     <p class="doux">Le menu, pour la carte affichée le 24 (facultatif : sinon l’application écrit ce qu’elle entend dans « Le menu »).</p>
     <div class="grille">${[['entree', 'Entrée'], ['plat', 'Plat'], ['dessert', 'Dessert']].map(([nom, titre]) =>
       `<label>${titre}<input data-menu="${nom}" maxlength="60" value="${html(config.menus[s]?.[nom] || '')}"></label>`).join('')}</div>
@@ -132,6 +172,32 @@ async function soiree(s) {
       message(`${n} vidéo(s) ajoutée(s).`);
     } catch (e) { message(e.message); }
   };
+  const fichiersMenu = document.getElementById('fichiers-menu');
+  document.getElementById('photos-menu').onclick = () => fichiersMenu.click();
+  fichiersMenu.onchange = async () => {
+    const fichiers = [...fichiersMenu.files].filter(f => f.type.startsWith('image/') || /\.(jpe?g|png|heic|heif|webp)$/i.test(f.name));
+    if (!fichiers.length) return;
+    try {
+      const images = [];
+      for (const f of fichiers.slice(0, 4)) images.push(await reduirePhoto(f));
+      await Stockage.ecrireCarte(s, { images, plats: ['', '', ''], presentation: '', son: null });
+      await soiree(s);
+      message(`${images.length} photo(s) du menu ajoutée(s).`);
+      await faireLireMenu(s);
+    } catch (e) { message(e.message); }
+  };
+  if (carte) {
+    const adresses = carte.images.map(b => URL.createObjectURL(b));
+    ecran.querySelectorAll('[data-vignette]').forEach(img => { img.src = adresses[img.dataset.vignette]; });
+    nettoyage();
+    nettoyage = () => adresses.forEach(a => URL.revokeObjectURL(a));
+    document.getElementById('lire-menu').onclick = () => faireLireMenu(s);
+    document.getElementById('retirer-menu').onclick = async () => {
+      if (!confirm('Retirer les photos du menu de cette soirée ?')) return;
+      await Stockage.ecrireCarte(s, null);
+      await soiree(s);
+    };
+  }
   document.getElementById('anecdote').onchange = async e => {
     config.anecdotes[s] = e.target.value.trim();
     await Stockage.ecrireReglages(config);
@@ -204,7 +270,7 @@ async function reglages() {
     if (!confirm(`Effacer les ${cles.length} vidéos et leurs notes ? C’est définitif.`)) return;
     if (!confirm('Vraiment sûr ? À ne faire qu’après les essais, jamais pendant le séjour.')) return;
     for (const cle of cles) await Stockage.effacer(cle);
-    for (let s = 0; s < DATES.length; s++) await Stockage.ecrireMontage(s, null);
+    for (let s = 0; s < DATES.length; s++) { await Stockage.ecrireMontage(s, null); await Stockage.ecrireCarte(s, null); }
     config.anecdotes = ['', '', '', '', ''];
     config.menus = [{}, {}, {}, {}, {}];
     await Stockage.ecrireReglages(config);

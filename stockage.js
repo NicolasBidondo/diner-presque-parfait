@@ -30,6 +30,9 @@ const Stockage = (() => {
     // Le montage préparé pour chaque soirée
     lireMontage: s => faire('reglages', 'readonly', m => m.get(`montage-${s}`)),
     ecrireMontage: (s, montage) => faire('reglages', 'readwrite', m => (montage ? m.put(montage, `montage-${s}`) : m.delete(`montage-${s}`))),
+    // Les photos du menu (la carte comme au restaurant), et ce que le père Noël en a lu
+    lireCarte: s => faire('reglages', 'readonly', m => m.get(`carte-${s}`)),
+    ecrireCarte: (s, carte) => faire('reglages', 'readwrite', m => (carte ? m.put(carte, `carte-${s}`) : m.delete(`carte-${s}`))),
     cles: () => faire('reponses', 'readonly', s => s.getAllKeys()),
     lire: cle => faire('reponses', 'readonly', s => s.get(cle)),
     ecrire: (cle, valeur) => faire('reponses', 'readwrite', s => s.put(valeur, cle)),

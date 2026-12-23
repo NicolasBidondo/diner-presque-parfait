@@ -125,9 +125,14 @@ async function diffuser(soirs, cles, entiere) {
     };
     // Avant les évaluations : l'annonce du menu, puis les préparatifs.
     const saisi = config.menus[s] || {};
-    const plats = ['entree', 'plat', 'dessert'].map((nom, k) => saisi[nom] || montage.menu?.plats[k] || '');
+    const carte = await Stockage.lireCarte(s);
+    const plats = ['entree', 'plat', 'dessert'].map((nom, k) => saisi[nom] || carte?.plats[k] || montage.menu?.plats[k] || '');
+    // la carte en photo, présentée par le père Noël ; puis, s'il y en a une, l'annonce filmée
+    if (carte?.images.length) {
+      sequences.push({ photosMenu: carte.images, plats, voix: carte.son || '', soustitre: carte.presentation, duree: Math.max(7000, carte.images.length * 4000) });
+    }
     if (montage.menu) sequences.push({ ...montage.menu, carte: plats });
-    else if (plats.some(Boolean)) sequences.push({ carteSeule: plats, duree: 6000 });
+    else if (plats.some(Boolean) && !carte?.images.length) sequences.push({ carteSeule: plats, duree: 6000 });
     const scene = id => {
       const moment = montage.moments[id];
       if (!moment) return;
@@ -182,6 +187,7 @@ async function diffuser(soirs, cles, entiere) {
   </div>`;
   const video = ecran.querySelector('video');
   const calque = ecran.querySelector('.calque');
+  let photos = [];
   let i = 0, tour = 0, minuteur, adresse, veille = await resterAllume(), enPause = false, attente = null;
 
   const taire = () => {
@@ -200,6 +206,7 @@ async function diffuser(soirs, cles, entiere) {
     taire();
     veille?.release();
     if (adresse) URL.revokeObjectURL(adresse);
+    photos.forEach(a => URL.revokeObjectURL(a));
     if (document.fullscreenElement) document.exitFullscreen();
   };
   // Passe à la suite quand le temps est écoulé ET que la voix off a fini.
@@ -255,6 +262,16 @@ async function diffuser(soirs, cles, entiere) {
       video.onended = video.onerror = fini;
       video.src = adresse;
       video.play().catch(() => {});
+    } else if (seq.photosMenu) {
+      if (adresse) URL.revokeObjectURL(adresse);
+      photos.forEach(a => URL.revokeObjectURL(a));
+      photos = seq.photosMenu.map(b => URL.createObjectURL(b));
+      calque.innerHTML = `<div class="photos-menu"><p class="etiquette">Le menu</p>${photos.map((a, k) => `<img src="${a}" class="${k ? '' : 'visible'}" alt="">`).join('')}</div>${soustitre}`;
+      Lutin.montrer(calque, 'malin', Lutin.auHasard(['Miam… enfin, on verra !', 'Joli menu !', 'Ça promet !']), 'coin', 2);
+      // plusieurs photos : elles se succèdent pendant que le père Noël parle
+      const vues = [...calque.querySelectorAll('.photos-menu img')];
+      vues.forEach((img, k) => k && setTimeout(() => moi === tour && vues.forEach((x, n) => x.classList.toggle('visible', n === k)), k * seq.duree / vues.length));
+      plusTard(suite, seq.duree, seq.voix);
     } else if (seq.carteSeule) {
       calque.innerHTML = `<div class="carton">${carteMenu(seq.carteSeule, false)}</div>`;
       plusTard(suite, seq.duree);
