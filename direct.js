@@ -82,8 +82,8 @@ Une équipe vient de répondre à une question sur le repas préparé par une au
     return new Blob([await r.arrayBuffer()], { type: 'audio/mpeg' });
   }
 
-  // « Lorea » n'est pas donné au modèle : la voix le prononce mal dans une phrase française.
-  const sansPiege = noms => noms.split(' · ').filter(n => n !== 'Lorea').map(n => (n === 'Yohan B' ? 'Yohan' : n)).join(', ');
+  // Tous les prénoms, Lorea comprise : sa prononciation est corrigée au moment de parler (PRONONCIATION).
+  const sansPiege = noms => noms.split(' · ').map(n => (n === 'Yohan B' ? 'Yohan' : n)).join(', ');
 
   const dejaDit = [];
 
