@@ -153,7 +153,7 @@ async function diffuser(soirs, cles, entiere) {
     }
     if (montage.secret) aparte(montage.secret, 'Entre nous', false);
     if (globale === null) continue;
-    sequences.push({ bilan: criteres, globale, nom: prenoms(s), date: DATES[s], voix: dit(montage.conclusion), soustitre: montage.conclusion?.texte || '', duree: 5000 });
+    sequences.push({ bilan: criteres, globale, nom: prenoms(s), date: DATES[s], voix: dit(montage.conclusion), soustitre: montage.conclusion?.texte || '', duree: 10000 }); // le temps de bien lire le bilan
     // l'équipe du soir part du bas, pour qu'on la voie grimper
     const avant = ordonner(scores).sort((a, b) => (a.s === s) - (b.s === s));
     scores[s] = globale;
