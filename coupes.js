@@ -1,7 +1,7 @@
 // Où couper une vidéo sans couper la parole : seulement dans un silence entre deux phrases.
 const Coupes = (() => {
-  const PAUSE = 0.3; // secondes de silence qui séparent deux phrases
-  const MIN = 2.5, VISE = 7, ABSOLU = 12;
+  const PAUSE = 0.6; // secondes de silence qui séparent deux phrases
+  const MIN = 3, VISE = 10, ABSOLU = 18;
 
   // Tout ce qui s'entend : les mots (et les rires), sinon les passages entiers.
   const sons = fiche => [...(fiche.mots?.length ? fiche.mots : fiche.segments || []), ...(fiche.eclats || [])]
@@ -69,6 +69,25 @@ const Coupes = (() => {
     return trouves.filter(x => x.f - x.d >= 0.55);
   }
 
-  return { couper, tenir, phrases, eclats };
+  // Un avis en entier : du premier au dernier mot de la réponse, sans rien couper.
+  function reponseEntiere(fiche) {
+    const debut = fiche.debut || 0;
+    const parle = sons(fiche).filter(s => s.f > debut + 0.1);
+    if (!parle.length) return { debut, fin: Infinity }; // pas écoutée : toute la réponse
+    return { debut: Math.max(debut, parle[0].d - 0.4), fin: parle.at(-1).f + 1 };
+  }
+
+  // Un extrait déjà choisi, élargi pour ne jamais commencer ni finir au milieu d'une phrase.
+  function elargir(fiche, debut, fin) {
+    const passages = (fiche.segments || []).filter(s => s.f > s.d);
+    let d = debut, f = fin;
+    for (const s of passages) {
+      if (s.d < d && s.f > d + 0.05) d = Math.max(debut - 8, s.d - 0.15);
+      if (s.d < f - 0.05 && s.f > f) f = Math.min(fin + 8, s.f + 0.4);
+    }
+    return { debut: Math.max(0, d), fin: f };
+  }
+
+  return { couper, tenir, phrases, eclats, reponseEntiere, elargir };
 })();
 if (typeof module !== 'undefined') module.exports = Coupes;

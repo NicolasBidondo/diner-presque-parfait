@@ -1,6 +1,39 @@
 // L'émission du 24 : les soirées dans l'ordre, et le classement qui évolue après chacune.
 const virgule = n => n.toFixed(1).replace('.', ',');
 
+// Le son des avis, nettement plus fort : un ampli, et un limiteur pour ne pas saturer.
+const Ampli = (() => {
+  const FORT = 5; // les apartés devant la tablette, enregistrés de loin
+  let ctx;
+  // À appeler au toucher d'un bouton : la tablette n'autorise le son qu'à ce moment-là.
+  function reveiller() {
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state !== 'running') ctx.resume();
+    } catch { /* sans ampli, le son reste normal */ }
+  }
+  function regler(video, niveau) {
+    if (!video.ampli && ctx?.state === 'running') {
+      try {
+        const source = ctx.createMediaElementSource(video);
+        const gain = ctx.createGain(), limiteur = ctx.createDynamicsCompressor();
+        source.connect(gain); gain.connect(limiteur); limiteur.connect(ctx.destination);
+        video.ampli = { gain, limiteur };
+      } catch { /* déjà branchée ou refusé : son normal */ }
+    }
+    if (!video.ampli) { video.volume = Math.min(1, niveau); return; }
+    video.volume = 1;
+    const { gain, limiteur } = video.ampli, fort = niveau > 1;
+    gain.gain.value = niveau;
+    limiteur.threshold.value = fort ? -20 : 0;
+    limiteur.ratio.value = fort ? 12 : 1;
+    limiteur.knee.value = fort ? 6 : 0;
+    limiteur.attack.value = 0.003;
+    limiteur.release.value = 0.25;
+  }
+  return { FORT, reveiller, regler };
+})();
+
 async function emission() {
   const cles = new Set(await Stockage.cles());
   const disponibles = DATES.map((_, s) => s).filter(s => prisesDe(cles, s).length || [...cles].some(c => c.startsWith(`${s}-`)));
@@ -17,7 +50,7 @@ async function emission() {
     <p id="avance"></p>
     <div class="grille">${disponibles.map(s => `<button class="carte ${prets[s] ? 'finie' : ''}" data-revoir="${s}"><span class="date">${DATES[s]}</span><span class="equipe">${html(cuisine(s))}</span><span class="nom">${html(prenoms(s))}</span><span class="etat">${prets[s] ? '✓ Montage prêt' : 'Pas encore montée (sans voix off)'}</span></button>`).join('')}</div>
   </div>`;
-  const lancer = (soirs, entiere) => confirm('Les notes seront visibles à l’écran. Lancer la vidéo ?') && diffuser(soirs, cles, entiere);
+  const lancer = (soirs, entiere) => (Ampli.reveiller(), true) && confirm('Les notes seront visibles à l’écran. Lancer la vidéo ?') && diffuser(soirs, cles, entiere);
   document.getElementById('tout').onclick = () => lancer(disponibles, true);
   ecran.querySelectorAll('[data-revoir]').forEach(bouton => bouton.onclick = () => lancer([Number(bouton.dataset.revoir)], false));
 
@@ -87,7 +120,8 @@ async function diffuser(soirs, cles, entiere) {
 
     const aparte = (cle, question, avecNote) => {
       const r = matiere.reponses.find(x => x.cle === cle);
-      if (r) sequences.push({ ...montage.avis[cle], question, note: avecNote ? r.fiche.note : null, jury: config.membres[r.j], titre: config.equipes[r.j] });
+      // l'avis en entier, jamais coupé
+      if (r) sequences.push({ cle, ...Coupes.reponseEntiere(r.fiche), question, note: avecNote ? r.fiche.note : null, jury: config.membres[r.j], titre: config.equipes[r.j] });
     };
     // Avant les évaluations : l'annonce du menu, puis les préparatifs.
     const saisi = config.menus[s] || {};
@@ -195,7 +229,9 @@ async function diffuser(soirs, cles, entiere) {
       `<div class="service ${caches ? 'cache-plat' : ''}"><small>${titre}</small><p>${html(plats[k] || '…')}</p></div>`).join('')}</div>`;
 
     if (seq.carte) {
-      const { video: blob } = await Stockage.lire(seq.cle);
+      const fiche = await Stockage.lire(seq.cle), blob = fiche.video;
+      Object.assign(seq, Coupes.elargir(fiche, seq.debut, seq.fin));
+      Ampli.regler(video, 1);
       if (moi !== tour) return;
       if (adresse) URL.revokeObjectURL(adresse);
       adresse = URL.createObjectURL(blob);
@@ -223,7 +259,7 @@ async function diffuser(soirs, cles, entiere) {
       calque.innerHTML = `<div class="carton">${carteMenu(seq.carteSeule, false)}</div>`;
       plusTard(suite, seq.duree);
     } else if (seq.cle || seq.fond) {
-      const { video: blob } = await Stockage.lire(seq.cle || seq.fond);
+      const fiche = await Stockage.lire(seq.cle || seq.fond), blob = fiche.video;
       if (moi !== tour) return;
       if (adresse) URL.revokeObjectURL(adresse);
       adresse = URL.createObjectURL(blob);
@@ -231,7 +267,7 @@ async function diffuser(soirs, cles, entiere) {
       if (seq.fond) {
         // images d'ambiance, son baissé, pendant que le père Noël raconte
         calque.innerHTML = `<div class="volet"></div><div class="etiquette">${html(seq.titreMoment)}</div>${soustitre}`;
-        video.volume = 0.08;
+        Ampli.regler(video, 0.08);
         video.loop = true;
         video.play().catch(() => {});
         plusTard(suite, seq.duree, seq.voix);
@@ -243,9 +279,11 @@ async function diffuser(soirs, cles, entiere) {
       // le lutin réagit au milieu de l'extrait
       if (seq.jury) Lutin.montrer(calque, ...Lutin.selonNote(seq.note), 'coin', 1.8);
       const fini = () => { video.ontimeupdate = video.onended = null; video.pause(); suite(); };
-      // seulement l'extrait choisi au montage
-      video.onloadedmetadata = () => { video.currentTime = seq.debut; };
-      video.ontimeupdate = () => { if (video.currentTime >= seq.fin) fini(); };
+      // l'extrait choisi au montage, élargi aux phrases entières ; les avis, en entier et plus forts
+      const { debut, fin } = seq.jury ? seq : Coupes.elargir(fiche, seq.debut, seq.fin);
+      Ampli.regler(video, seq.jury ? Ampli.FORT : 1);
+      video.onloadedmetadata = () => { video.currentTime = debut; };
+      video.ontimeupdate = () => { if (video.currentTime >= fin) fini(); };
       video.onended = fini;
       video.onerror = () => plusTard(suite, 1000);
       video.play().catch(() => {});
@@ -315,6 +353,7 @@ async function diffuser(soirs, cles, entiere) {
     }, 2000);
   }
 
+  ecran.querySelector('.scene').addEventListener('pointerdown', Ampli.reveiller);
   ecran.querySelector('#avant').onclick = () => jouer(i - 1);
   ecran.querySelector('#apres').onclick = () => jouer(i + 1);
   ecran.querySelector('#pause').onclick = () => {
