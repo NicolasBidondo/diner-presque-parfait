@@ -40,11 +40,14 @@ async function emission() {
   const prets = {};
   for (const s of disponibles) prets[s] = !!(await Montage.enCours(s, cles));
   const aPreparer = disponibles.filter(s => !prets[s]);
+  // les réactions du père Noël aux notes qui détonnent, enregistrées à part (sans refaire le montage)
+  const sansPiques = [];
+  if (config.voix) for (const s of disponibles) if (!(await Piques.pretes(s))) sansPiques.push(s);
   ecran.innerHTML = `<div class="page">
     <div class="entete"><button data-aller="#/">← Retour</button><h2>L’émission</h2></div>
     <p class="doux">${disponibles.length ? 'Attention : les notes se découvrent pendant la vidéo. À garder pour le 24.' : 'Rien à diffuser pour l’instant : rien n’a encore été filmé.'}</p>
     <div class="entete">
-      <button id="preparer" ${aPreparer.length ? '' : 'disabled'}>✨ Préparer le montage (internet)</button>
+      <button id="preparer" ${aPreparer.length || sansPiques.length ? '' : 'disabled'}>✨ Préparer le montage (internet)</button>
       <button class="principal" id="tout" ${disponibles.length ? '' : 'disabled'}>▶ Lancer toute l’émission</button>
     </div>
     <p id="avance"></p>
@@ -65,6 +68,10 @@ async function emission() {
       for (const [rang, s] of aPreparer.entries()) {
         sourdes += await Montage.preparer(s, cles, etape => { avance.textContent = `Soirée ${rang + 1} sur ${aPreparer.length} : ${etape}… Restez sur cet écran.`; });
       }
+      for (const s of sansPiques) {
+        avance.textContent = `${DATES[s]} : le père Noël réagit aux notes… Restez sur cet écran.`;
+        await Piques.preparer(s);
+      }
       if (!avance.isConnected) return;
       await emission();
       message(sourdes ? `Montage prêt, mais ${sourdes} vidéo(s) n’ont pas pu être écoutées.` : 'Montage prêt !');
@@ -76,6 +83,56 @@ async function emission() {
 }
 
 const moyenne = liste => (liste.length ? liste.reduce((a, b) => a + b, 0) / liste.length : null);
+
+// Une note qui détonne (3 points ou plus d'écart avec la moyenne des autres) : le père Noël s'en mêle.
+const Piques = (() => {
+  const ECART = 3;
+  const GENEREUX = [
+    (n, note, m, c) => `${n}, ${note} sur 10 pour ${c} ? Les autres sont autour de ${m}… Vous avez été bizarrement beaucoup trop généreux ! On vous a promis une part de bûche en plus ?`,
+    (n, note, m) => `Ho ho ho ! ${n}, ${note} sur 10 ? Bizarrement généreux, tout ça… Les autres sont autour de ${m}. Ça sent l’arrangement entre amis !`,
+    (n, note, m) => `Tiens, tiens… ${n} met ${note} quand les autres mettent ${m}. Beaucoup trop généreux ! Le père Noël n’est pas dupe.`,
+  ];
+  const DUR = [
+    (n, note, m, c) => `${n}, ${note} sur 10 pour ${c} ? Les autres sont autour de ${m}… Vous avez été bizarrement trop durs ! Une vieille rancune, peut-être ?`,
+    (n, note, m) => `Ho ho ho ! ${n}, seulement ${note} ? Bizarrement sévères, encore une fois… Les autres sont autour de ${m}. Un peu de charbon dans vos souliers ?`,
+    (n, note, m) => `Aïe ! ${n} met ${note} quand les autres mettent ${m}. Bien trop durs ! Le père Noël note tout dans son grand livre.`,
+  ];
+  // Pour chaque critère, la note la plus éloignée des autres, si l'écart est assez grand.
+  function trouver(s, criteres) {
+    const piques = {};
+    for (const c of criteres) {
+      if (c.notes.length < 3) continue;
+      let pire = null;
+      for (const n of c.notes) {
+        const autres = moyenne(c.notes.filter(x => x !== n).map(x => x.note));
+        const ecart = n.note - autres;
+        if (Math.abs(ecart) >= ECART && (!pire || Math.abs(ecart) > Math.abs(pire.ecart))) pire = { ...n, ecart, autres };
+      }
+      if (!pire) continue;
+      const modeles = pire.ecart > 0 ? GENEREUX : DUR;
+      const texte = modeles[(s + c.q + pire.j) % modeles.length](Direct.sansPiege(config.membres[pire.j]), pire.note, Math.round(pire.autres), c.titre.toLowerCase());
+      piques[c.q] = { j: pire.j, genereux: pire.ecart > 0, texte };
+    }
+    return piques;
+  }
+  const signature = piques => Object.values(piques).map(p => p.texte).join('|');
+  async function pretes(s) {
+    const gardees = await Stockage.lirePiques(s);
+    return !!gardees && gardees.signature === signature(trouver(s, (await notesDe(s)).criteres));
+  }
+  // La voix, enregistrée d'avance (internet) ; sans elle, la pique s'affiche en sous-titre.
+  async function preparer(s) {
+    const piques = trouver(s, (await notesDe(s)).criteres), cles = await Direct.lireCles();
+    for (const p of Object.values(piques)) p.son = await Direct.parler(p.texte, cles);
+    await Stockage.ecrirePiques(s, { signature: signature(piques), piques });
+  }
+  async function pour(s, criteres) {
+    const piques = trouver(s, criteres), gardees = await Stockage.lirePiques(s);
+    for (const [q, p] of Object.entries(piques)) if (gardees?.piques[q]?.texte === p.texte) p.son = gardees.piques[q].son;
+    return piques;
+  }
+  return { pretes, preparer, pour };
+})();
 
 // Les notes d'une soirée : par critère, la moyenne des équipes ; la note globale, la moyenne des critères.
 async function notesDe(s) {
@@ -115,6 +172,7 @@ async function diffuser(soirs, cles, entiere) {
     const matiere = await Montage.matiere(s, cles);
     const montage = (await Montage.enCours(s, cles)) || Montage.automatique(matiere);
     const { criteres, globale } = await notesDe(s);
+    const piques = await Piques.pour(s, criteres);
     carton(`${DATES[s]} · ${cuisine(s)} aux fourneaux`, prenoms(s), montage.intro ? dit(montage.intro) : Voix.replique('soiree', prenoms(s), s), 3000, config.anecdotes[s], montage.intro?.texte);
     avecLutin('coucou', Lutin.auHasard(['Qui va trembler ?', 'J’ai tout filmé !', 'Accrochez-vous !']), s % 2 ? 'droite' : 'gauche');
 
@@ -153,7 +211,10 @@ async function diffuser(soirs, cles, entiere) {
       avis.forEach(r => aparte(r.cle, critere.titre, true));
       if (sequences[depart]) sequences[depart].traversee = Lutin.auHasard(['joie', 'choc', 'malin']); // le lutin annonce le critère suivant
       if (critere.moyenne !== null) {
-        sequences.push({ moyenne: critere.moyenne, critere: critere.titre, notes: critere.notes.map(n => ({ nom: config.membres[n.j], note: n.note, image: matiere.reponses.find(r => r.j === n.j && r.q === bloc.q)?.fiche.image })), duree: 4500 });
+        const pique = piques[bloc.q];
+        sequences.push({ moyenne: critere.moyenne, critere: critere.titre, notes: critere.notes.map(n => ({ nom: config.membres[n.j], note: n.note, ecart: pique?.j === n.j, image: matiere.reponses.find(r => r.j === n.j && r.q === bloc.q)?.fiche.image })), duree: 4500 });
+        // la note qui détonne : le père Noël réagit, sur le même écran
+        if (pique) sequences.push({ ...sequences.at(-1), pique, voix: pique.son || '', soustitre: pique.texte, duree: Math.max(5000, pique.texte.length * 70) });
       }
     }
     if (montage.secret) aparte(montage.secret, 'Entre nous', false);
@@ -308,9 +369,13 @@ async function diffuser(soirs, cles, entiere) {
       calque.innerHTML = `<div class="carton"><p class="sur">${html(seq.critere)} : les notes</p>
         <div class="arrets">${seq.notes.map((v, k) => `<figure style="animation-delay:${k * 0.5}s">${v.image ? `<img src="${v.image}" alt="">` : ''}
           <b>${v.note}</b><figcaption>${html(v.nom)}</figcaption></figure>`).join('')}</div>
-        <p class="moyenne">Moyenne <b>${virgule(seq.moyenne)}</b>/10</p></div>`;
-      Lutin.montrer(calque, ...Lutin.selonVerdict(seq.notes.map(v => v.note)), 'coin', 2.4);
-      plusTard(suite, seq.duree);
+        <p class="moyenne">Moyenne <b>${virgule(seq.moyenne)}</b>/10</p></div>${soustitre}`;
+      if (seq.pique) {
+        calque.querySelector('.carton').classList.add('avec-pique');
+        calque.querySelectorAll('.arrets figure').forEach((f, k) => f.classList.toggle('ecart', !!seq.notes[k].ecart));
+        Lutin.montrer(calque, seq.pique.genereux ? 'malin' : 'choc', seq.pique.genereux ? 'Trop gentils !' : 'Trop sévères !', 'coin', 0.6);
+      } else Lutin.montrer(calque, ...Lutin.selonVerdict(seq.notes.map(v => v.note)), 'coin', 2.4);
+      plusTard(suite, seq.duree, seq.voix);
     } else if (seq.bilan) {
       calque.innerHTML = `<div class="carton fin-soiree"><p class="sur">${html(seq.date)} · le bilan</p><p class="grand">${html(seq.nom)}</p>
         <div class="verdict">${seq.bilan.map((c, k) => `<div style="animation-delay:${k * 0.4}s">${html(c.titre)}<b>${c.moyenne === null ? '–' : virgule(c.moyenne)}</b></div>`).join('')}</div>
