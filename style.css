@@ -213,3 +213,5 @@ textarea { resize: vertical; min-height: 64px; }
 .soustitre.liaison { bottom: auto; top: 42%; font-size: 30px; }
 
 .carton:has(.podium) ~ .soustitre { bottom: 80px; left: 46%; width: min(820px, 76vw); font-size: 20px; padding: 8px 16px; }
+
+.carton:has(.tampon) ~ .soustitre { bottom: 80px; left: 46%; width: min(820px, 76vw); font-size: 20px; padding: 8px 16px; }
