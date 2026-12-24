@@ -36,6 +36,9 @@ const Stockage = (() => {
     // Les réactions du père Noël aux notes qui détonnent
     lirePiques: s => faire('reglages', 'readonly', m => m.get(`piques-${s}`)),
     ecrirePiques: (s, piques) => faire('reglages', 'readwrite', m => (piques ? m.put(piques, `piques-${s}`) : m.delete(`piques-${s}`))),
+    // Les liaisons du père Noël, enregistrées une fois pour toutes les soirées
+    lireTransitions: () => faire('reglages', 'readonly', m => m.get('transitions')),
+    ecrireTransitions: t => faire('reglages', 'readwrite', m => m.put(t, 'transitions')),
     cles: () => faire('reponses', 'readonly', s => s.getAllKeys()),
     lire: cle => faire('reponses', 'readonly', s => s.get(cle)),
     ecrire: (cle, valeur) => faire('reponses', 'readwrite', s => s.put(valeur, cle)),

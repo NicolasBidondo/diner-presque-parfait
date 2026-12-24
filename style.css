@@ -206,3 +206,8 @@ textarea { resize: vertical; min-height: 64px; }
 .arrets:has(> figure:nth-child(5)) { grid-template-columns: repeat(3, auto); }
 .arrets:has(> figure:nth-child(5)) figure { height: 24vh; max-width: 30vw; }
 .avec-pique ~ .soustitre { bottom: 110px; }
+
+/* Le fondu au noir entre deux séquences */
+.scene .voile { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 5; }
+.scene .telecommande { z-index: 6; }
+.soustitre.liaison { bottom: auto; top: 42%; font-size: 30px; }

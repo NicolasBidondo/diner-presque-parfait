@@ -42,7 +42,7 @@ async function emission() {
   const aPreparer = disponibles.filter(s => !prets[s]);
   // les réactions du père Noël aux notes qui détonnent, enregistrées à part (sans refaire le montage)
   const sansPiques = [];
-  if (config.voix) for (const s of disponibles) if (!(await Piques.pretes(s))) sansPiques.push(s);
+  if (config.voix) for (const s of disponibles) if (!(await Piques.pretes(s)) || !(await Transitions.pretes(s, cles))) sansPiques.push(s);
   ecran.innerHTML = `<div class="page">
     <div class="entete"><button data-aller="#/">← Retour</button><h2>L’émission</h2></div>
     <p class="doux">${disponibles.length ? 'Attention : les notes se découvrent pendant la vidéo. À garder pour le 24.' : 'Rien à diffuser pour l’instant : rien n’a encore été filmé.'}</p>
@@ -69,8 +69,9 @@ async function emission() {
         sourdes += await Montage.preparer(s, cles, etape => { avance.textContent = `Soirée ${rang + 1} sur ${aPreparer.length} : ${etape}… Restez sur cet écran.`; });
       }
       for (const s of sansPiques) {
-        avance.textContent = `${DATES[s]} : le père Noël réagit aux notes… Restez sur cet écran.`;
+        avance.textContent = `${DATES[s]} : le père Noël réagit aux notes et prépare ses liaisons… Restez sur cet écran.`;
         await Piques.preparer(s);
+        await Transitions.preparer(s, cles);
       }
       if (!avance.isConnected) return;
       await emission();
@@ -83,6 +84,44 @@ async function emission() {
 }
 
 const moyenne = liste => (liste.length ? liste.reduce((a, b) => a + b, 0) / liste.length : null);
+
+// Les liaisons du père Noël : il annonce chaque critère et passe la parole à chaque équipe.
+const Transitions = (() => {
+  const AVIS = [
+    n => `Et maintenant, l’avis de ${n}.`,
+    n => `Voyons ce qu’en pensent ${n}.`,
+    n => `Au tour de ${n}. Je vous écoute !`,
+    n => `${n}, à vous la parole.`,
+  ];
+  const CRITERES = {
+    'La cuisine': 'Passons aux choses sérieuses : la cuisine !',
+    'La table': 'Et la table, alors ? Voyons un peu cette décoration.',
+    'L’animation': 'Place à l’animation de la soirée !',
+  };
+  const avis = (s, r) => {
+    const n = Direct.sansPiege(config.membres[r.j]);
+    return r.q === Montage.SECRET ? `Et pour finir, un petit secret de ${n}…` : AVIS[(s + r.j + r.q) % AVIS.length](n);
+  };
+  const critere = titre => CRITERES[titre] || `Passons à ${titre.toLowerCase()} !`;
+  let table = null;
+  const lire = async () => table || (table = (await Stockage.lireTransitions()) || {});
+  async function textes(s, cles) {
+    const t = new Set(config.questions.filter(q => q.note).map(q => critere(q.titre)));
+    for (const r of (await Montage.matiere(s, cles)).reponses) t.add(avis(s, r));
+    return [...t];
+  }
+  const pretes = async (s, cles) => { const deja = await lire(); return (await textes(s, cles)).every(t => deja[t]); };
+  // Les voix enregistrées d'avance (internet), gardées pour toutes les soirées.
+  async function preparer(s, cles) {
+    const deja = await lire(), cle = await Direct.lireCles();
+    for (const t of await textes(s, cles)) {
+      if (deja[t]) continue;
+      deja[t] = await Direct.parler(t, cle);
+      await Stockage.ecrireTransitions(deja);
+    }
+  }
+  return { avis, critere, lire, pretes, preparer };
+})();
 
 // Une note qui détonne (3 points ou plus d'écart avec la moyenne des autres) : le père Noël s'en mêle.
 const Piques = (() => {
@@ -162,6 +201,8 @@ async function diffuser(soirs, cles, entiere) {
   const dit = phrase => phrase?.son || '';
   const avecLutin = (...apparition) => { sequences.at(-1).lutin = apparition; };
   const scores = {};
+  const liaisons = await Transitions.lire();
+  const liaison = texte => ({ texte, son: liaisons[texte] || null });
   // Revoir une seule soirée : le classement tient compte des soirées d'avant.
   for (let s = 0; s < soirs[0]; s++) scores[s] = (await notesDe(s)).globale;
   if (entiere) {
@@ -179,7 +220,7 @@ async function diffuser(soirs, cles, entiere) {
     const aparte = (cle, question, avecNote) => {
       const r = matiere.reponses.find(x => x.cle === cle);
       // l'avis en entier, jamais coupé
-      if (r) sequences.push({ cle, ...Coupes.reponseEntiere(r.fiche), question, note: avecNote ? r.fiche.note : null, jury: config.membres[r.j], titre: config.equipes[r.j] });
+      if (r) sequences.push({ cle, transition: liaison(Transitions.avis(s, r)), ...Coupes.reponseEntiere(r.fiche), question, note: avecNote ? r.fiche.note : null, jury: config.membres[r.j], titre: config.equipes[r.j] });
     };
     // Avant les évaluations : l'annonce du menu, puis les préparatifs.
     const saisi = config.menus[s] || {};
@@ -207,6 +248,9 @@ async function diffuser(soirs, cles, entiere) {
       const avis = matiere.reponses.filter(r => r.q === bloc.q);
       if (!critere || (!filmes.length && !avis.length)) continue;
       const depart = sequences.length;
+      // le père Noël annonce le critère
+      const annonce = liaison(Transitions.critere(critere.titre));
+      carton(`${DATES[s]}`, critere.titre, annonce.son || '', 2500, '', annonce.texte);
       filmes.forEach(scene);
       avis.forEach(r => aparte(r.cle, critere.titre, true));
       if (sequences[depart]) sequences[depart].traversee = Lutin.auHasard(['joie', 'choc', 'malin']); // le lutin annonce le critère suivant
@@ -240,7 +284,7 @@ async function diffuser(soirs, cles, entiere) {
   }
 
   ecran.innerHTML = `<div class="scene">
-    <video playsinline></video><div class="calque"></div>
+    <video playsinline></video><div class="calque"></div><div class="voile"></div>
     <div class="telecommande">
       <button id="avant">⏮</button><button id="pause">⏯</button><button id="apres">⏭</button>
       <button id="plein">⛶</button><button id="sortir">✕</button>
@@ -282,14 +326,28 @@ async function diffuser(soirs, cles, entiere) {
     }), duree);
   };
 
+  // Chaque séquence sort du noir en douceur.
+  const voile = ecran.querySelector('.voile');
   async function jouer(n) {
+    voile.style.transition = 'none';
+    voile.style.opacity = 1;
+    await jouerSequence(n);
+    requestAnimationFrame(() => { voile.style.transition = 'opacity .5s'; voile.style.opacity = 0; });
+  }
+  async function jouerSequence(n) {
     taire();
     const moi = ++tour;
     i = Math.max(0, Math.min(n, sequences.length - 1));
     attente = null;
     enPause = false;
     const seq = sequences[i];
-    const suite = () => (i < sequences.length - 1 ? jouer(i + 1) : null);
+    // fondu au noir avant la séquence suivante
+    const suite = () => {
+      if (i >= sequences.length - 1) return;
+      voile.style.transition = 'opacity .35s';
+      voile.style.opacity = 1;
+      setTimeout(() => moi === tour && jouer(i + 1), 350);
+    };
 
     if (seq.traversee) setTimeout(() => moi === tour && Lutin.montrer(calque, seq.traversee, '', 'traverse'), 300);
     const soustitre = seq.soustitre ? `<div class="soustitre">${html(seq.soustitre)}</div>` : '';
@@ -364,7 +422,16 @@ async function diffuser(soirs, cles, entiere) {
       video.ontimeupdate = () => { if (video.currentTime >= fin) fini(); };
       video.onended = fini;
       video.onerror = () => plusTard(suite, 1000);
-      video.play().catch(() => {});
+      if (seq.transition) {
+        // image figée sur l'équipe, le temps que le père Noël lui passe la parole
+        calque.insertAdjacentHTML('beforeend', `<div class="soustitre liaison">${html(seq.transition.texte)}</div>`);
+        const voix = seq.transition.son ? Voix.dire(seq.transition.son) : Promise.resolve();
+        Promise.all([voix, new Promise(ok => setTimeout(ok, 1500))]).then(() => {
+          if (moi !== tour || enPause) return;
+          calque.querySelector('.liaison')?.remove();
+          video.play().catch(() => {});
+        });
+      } else video.play().catch(() => {});
     } else if (seq.moyenne !== undefined) {
       calque.innerHTML = `<div class="carton"><p class="sur">${html(seq.critere)} : les notes</p>
         <div class="arrets">${seq.notes.map((v, k) => `<figure style="animation-delay:${k * 0.5}s">${v.image ? `<img src="${v.image}" alt="">` : ''}
