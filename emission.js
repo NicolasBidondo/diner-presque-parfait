@@ -104,11 +104,62 @@ const Transitions = (() => {
     return r.q === Montage.SECRET ? `Et pour finir, un petit secret de ${n}…` : AVIS[(s + r.j + r.q) % AVIS.length](n);
   };
   const critere = titre => CRITERES[titre] || `Passons à ${titre.toLowerCase()} !`;
+  // Le commentaire du classement, selon la place que l'équipe du soir vient de prendre.
+  const RANGS = ['', 'première', 'deuxième', 'troisième', 'quatrième', 'cinquième'];
+  function classement(s, avant, globale, criteres = []) {
+    const pique = strateges(s, avant, globale, criteres);
+    return placeDuSoir(s, avant, globale, !pique) + pique; // les stratèges remplacent le rappel de la lanterne rouge
+  }
+  // La dernière soirée : la lanterne rouge a-t-elle sabordé les notes pour s'en sortir ?
+  function strateges(s, avant, globale, criteres) {
+    const liste = ordonner(avant).filter(x => x.score !== null);
+    if (s !== DATES.length - 1 || liste.length < 2) return '';
+    const lanterne = liste.filter(x => rangDe(liste, x) === rangDe(liste, liste.at(-1)));
+    const equipes = new Set(lanterne.map(x => config.ordre[x.s]));
+    const donnees = criteres.flatMap(c => c.notes);
+    const leurs = moyenne(donnees.filter(n => equipes.has(n.j)).map(n => n.note));
+    const autres = moyenne(donnees.filter(n => !equipes.has(n.j)).map(n => n.note));
+    if (leurs === null || autres === null || autres - leurs < 1.5) return '';
+    const apres = ordonner({ ...avant, [s]: globale }).filter(x => x.score !== null);
+    const toujours = lanterne.every(x => rangDe(apres, apres.find(y => y.s === x.s)) === rangDe(apres, apres.at(-1)));
+    const noms = lanterne.map(x => Direct.sansPiege(x.nom)).join(', et ');
+    return toujours
+      ? ` Et ${noms}, les grands stratèges : des notes riquiqui pour ne pas finir derniers… raté ! Charbon et double gage !`
+      : ` Et ${noms} : des notes riquiqui pour sauver leur peau… et ça a marché ! Petits malins, le père Noël a tout noté.`;
+  }
+  function placeDuSoir(s, avant, globale, avecRappel) {
+    const n = Direct.sansPiege(prenoms(s));
+    const precedents = Object.values(avant).filter(x => x !== null && x !== undefined);
+    const apres = ordonner({ ...avant, [s]: globale }).filter(x => x.score !== null);
+    const rang = rangDe(apres, apres.find(x => x.s === s));
+    const exAequo = apres.filter(x => x.s !== s && x.score.toFixed(1) === globale.toFixed(1)).length > 0;
+    if (!precedents.length) return `Premier classement : ${n} ouvrent le bal avec ${virgule(globale)} sur 10. Facile d’être premiers quand on est tout seuls !`;
+    if (rang === 1 && exAequo) return `Égalité en tête ! ${n} rejoignent les leaders. Ça va chauffer au chalet !`;
+    if (rang === 1) return `Ho ho ho ! ${n} prennent la tête du classement ! Les anciens leaders peuvent ranger leur couronne.`;
+    if (rang === apres.length) return `Aïe aïe aïe… ${n} se retrouvent bons derniers. Courage, il reste la bûche pour se consoler !`;
+    // entre les deux : le père Noël rappelle qui traîne en bas
+    const derniers = apres.filter(x => rangDe(apres, x) === rangDe(apres, apres.at(-1))).map(x => Direct.sansPiege(x.nom)).join(', et ');
+    const rappel = !avecRappel ? '' : ` Et pendant ce temps, ${derniers}… toujours à la dernière place !`;
+    if (rang === 2) return `${n} montent sur le podium, à la deuxième place. Si près de la couronne !${rappel}`;
+    return `${n} se glissent à la ${RANGS[rang] || `${rang}e`} place. Ni gloire, ni gage… pour l’instant !${rappel}`;
+  }
+  // Avant la dernière soirée : la lanterne rouge a encore une chance.
+  function derniereChance(s, avant) {
+    const liste = ordonner(avant).filter(x => x.score !== null);
+    if (s !== DATES.length - 1 || liste.length < 2) return '';
+    const derniers = liste.filter(x => rangDe(liste, x) === rangDe(liste, liste.at(-1))).map(x => Direct.sansPiege(x.nom)).join(', et ');
+    return `Dernière soirée ! ${derniers}, vous êtes la lanterne rouge… mais il vous reste encore une chance de ne pas finir derniers. Tout se joue ce soir, avec ${Direct.sansPiege(prenoms(s))} aux fourneaux !`;
+  }
   let table = null;
   const lire = async () => table || (table = (await Stockage.lireTransitions()) || {});
   async function textes(s, cles) {
     const t = new Set(config.questions.filter(q => q.note).map(q => critere(q.titre)));
     for (const r of (await Montage.matiere(s, cles)).reponses) t.add(avis(s, r));
+    const avant = {};
+    for (let k = 0; k < s; k++) avant[k] = (await notesDe(k)).globale;
+    const { globale, criteres } = await notesDe(s);
+    if (globale !== null) t.add(classement(s, avant, globale, criteres));
+    if (derniereChance(s, avant)) t.add(derniereChance(s, avant));
     return [...t];
   }
   const pretes = async (s, cles) => { const deja = await lire(); return (await textes(s, cles)).every(t => deja[t]); };
@@ -121,7 +172,7 @@ const Transitions = (() => {
       await Stockage.ecrireTransitions(deja);
     }
   }
-  return { avis, critere, lire, pretes, preparer };
+  return { avis, critere, classement, derniereChance, lire, pretes, preparer };
 })();
 
 // Une note qui détonne (3 points ou plus d'écart avec la moyenne des autres) : le père Noël s'en mêle.
@@ -217,6 +268,12 @@ async function diffuser(soirs, cles, entiere) {
     const piques = await Piques.pour(s, criteres);
     carton(`${DATES[s]} · ${cuisine(s)} aux fourneaux`, prenoms(s), montage.intro ? dit(montage.intro) : Voix.replique('soiree', prenoms(s), s), 3000, config.anecdotes[s], montage.intro?.texte);
     avecLutin('coucou', Lutin.auHasard(['Qui va trembler ?', 'J’ai tout filmé !', 'Accrochez-vous !']), s % 2 ? 'droite' : 'gauche');
+    const chance = Transitions.derniereChance(s, scores);
+    if (chance) {
+      const dite = liaison(chance);
+      carton('Avant la dernière soirée', '🏮 La lanterne rouge', dite.son || '', 4000, '', dite.texte);
+      avecLutin('malin', 'Suspense !', 'droite');
+    }
 
     const aparte = (cle, question, avecNote) => {
       const r = matiere.reponses.find(x => x.cle === cle);
@@ -269,8 +326,9 @@ async function diffuser(soirs, cles, entiere) {
     sequences.push({ bilan: criteres, globale, nom: prenoms(s), date: DATES[s], voix: dit(montage.conclusion), soustitre: montage.conclusion?.texte || '', duree: 10000 }); // le temps de bien lire le bilan
     // l'équipe du soir part du bas, pour qu'on la voie grimper
     const avant = ordonner(scores).sort((a, b) => (a.s === s) - (b.s === s));
+    const commentaire = liaison(Transitions.classement(s, scores, globale, criteres));
     scores[s] = globale;
-    sequences.push({ avant, apres: ordonner(scores), nouveau: s, voix: Voix.replique('devoile'), duree: 6000 });
+    sequences.push({ avant, apres: ordonner(scores), nouveau: s, voix: commentaire.son || Voix.replique('devoile'), soustitre: commentaire.texte, duree: 7000 });
   }
   // Après la dernière soirée : les champions, puis l'annonce officielle du bon dernier.
   const resultats = ordonner(scores).filter(x => x.score !== null);
@@ -463,6 +521,8 @@ async function diffuser(soirs, cles, entiere) {
       plusTard(suite, seq.duree, seq.voix);
     } else if (seq.apres) {
       montrerClassement(seq);
+      // le commentaire arrive une fois que l'équipe a pris sa place
+      setTimeout(() => moi === tour && calque.insertAdjacentHTML('beforeend', soustitre), 2200);
       plusTard(suite, seq.duree, seq.voix);
     } else if (seq.gagnants) {
       calque.innerHTML = `<div class="carton"><p class="sur">Le meilleur dîner de la semaine</p>
