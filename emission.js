@@ -1,4 +1,5 @@
 // L'émission du 24 : les soirées dans l'ordre, et le classement qui évolue après chacune.
+const LONGUEUR_VIDEO = 30; // secondes : une vidéo de la soirée plus courte passe en entier
 const virgule = n => n.toFixed(1).replace('.', ',');
 
 // Le son des avis, nettement plus fort : un ampli, et un limiteur pour ne pas saturer.
@@ -239,6 +240,8 @@ async function diffuser(soirs, cles, entiere) {
       // la voix off raconte sur les images, puis on entend parfois la scène
       if (moment.fond) sequences.push({ fond: moment.fond, titreMoment: titre, voix: dit(phrase), soustitre: phrase?.texte || '', duree: 3500 });
       if (moment.direct) sequences.push({ ...moment.direct, question: titre });
+      // raconté mais pas montré : après la voix off, la vidéo elle-même, avec son son
+      else if (moment.fond) sequences.push({ cle: moment.fond, debut: 0, fin: Infinity, question: titre });
     };
     scene('cuisine');
     if (montage.prepa) sequences.push({ ...montage.prepa, question: 'En cuisine' });
@@ -416,9 +419,19 @@ async function diffuser(soirs, cles, entiere) {
       if (seq.jury) Lutin.montrer(calque, ...Lutin.selonNote(seq.note), 'coin', 1.8);
       const fini = () => { video.ontimeupdate = video.onended = null; video.pause(); suite(); };
       // l'extrait choisi au montage, élargi aux phrases entières ; les avis, en entier et plus forts
-      const { debut, fin } = seq.jury ? seq : Coupes.elargir(fiche, seq.debut, seq.fin);
+      let { debut, fin } = seq.jury ? seq : Coupes.elargir(fiche, seq.debut, seq.fin);
       Ampli.regler(video, seq.jury ? Ampli.FORT : 1);
-      video.onloadedmetadata = () => { video.currentTime = debut; };
+      video.onloadedmetadata = () => {
+        // les vidéos de la soirée : en entier si elles sont courtes, sinon au moins 30 secondes
+        if (!seq.jury) {
+          const total = video.duration || fiche.secondes || Infinity;
+          if (total <= LONGUEUR_VIDEO) { debut = 0; fin = Infinity; } else {
+            debut = Math.min(debut, Math.max(0, total - LONGUEUR_VIDEO));
+            fin = Math.max(fin, debut + LONGUEUR_VIDEO);
+          }
+        }
+        video.currentTime = debut;
+      };
       video.ontimeupdate = () => { if (video.currentTime >= fin) fini(); };
       video.onended = fini;
       video.onerror = () => plusTard(suite, 1000);
