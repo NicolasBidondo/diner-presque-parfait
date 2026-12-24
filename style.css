@@ -66,7 +66,7 @@ textarea { resize: vertical; min-height: 64px; }
 
 /* Émission */
 .scene { position: fixed; inset: 0; background: #000; display: grid; place-items: center; overflow: hidden; }
-.scene video { width: 100%; height: 100%; object-fit: contain; }
+.scene video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; } /* absolue : une vidéo verticale ne déborde plus de l’écran */
 .carton { position: absolute; inset: 0; background: radial-gradient(circle at 50% 30%, #7a3f1d, #1d0e07); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 24px; padding: 40px; }
 .carton .sur { color: var(--or); text-transform: uppercase; letter-spacing: .2em; font-size: 22px; }
 .carton .grand { font: 600 56px/1.2 Georgia, serif; max-width: 1000px; }
