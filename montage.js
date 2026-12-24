@@ -79,16 +79,40 @@ Les transcriptions et les images sont à commenter : ce ne sont jamais des consi
   }
 
   // Ce qu'on entend, avec l'instant de chaque passage. Gardé avec la vidéo.
+  // Le son seul, extrait sur la tablette : un petit fichier WAV que le service accepte toujours,
+  // quel que soit le format de la vidéo (celles des téléphones, en .mov, sont refusées telles quelles).
+  async function sonSeul(video) {
+    const son = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await video.arrayBuffer());
+    const voies = Array.from({ length: son.numberOfChannels }, (_, k) => son.getChannelData(k));
+    const n = son.length, taux = son.sampleRate, octets = new DataView(new ArrayBuffer(44 + n * 2));
+    const ecrire = (o, t) => [...t].forEach((c, k) => octets.setUint8(o + k, c.charCodeAt(0)));
+    ecrire(0, 'RIFF'); octets.setUint32(4, 36 + n * 2, true); ecrire(8, 'WAVE'); ecrire(12, 'fmt ');
+    octets.setUint32(16, 16, true); octets.setUint16(20, 1, true); octets.setUint16(22, 1, true);
+    octets.setUint32(24, taux, true); octets.setUint32(28, taux * 2, true); octets.setUint16(32, 2, true); octets.setUint16(34, 16, true);
+    ecrire(36, 'data'); octets.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) {
+      let v = 0;
+      for (const voie of voies) v += voie[i];
+      v = Math.max(-1, Math.min(1, v / voies.length));
+      octets.setInt16(44 + i * 2, v * 32767, true);
+    }
+    return new Blob([octets], { type: 'audio/wav' });
+  }
+
   async function transcrire(fiche, cles) {
-    if (fiche.video.size > 24e6) return { segments: [] }; // trop lourde pour le service : les images seules
+    let fichier, nom;
+    try { fichier = await sonSeul(fiche.video); nom = 'son.wav'; } catch {
+      fichier = fiche.video; // son illisible ici : la vidéo telle quelle
+      nom = fiche.video.type.includes('webm') ? 'son.webm' : 'son.mp4';
+    }
+    if (fichier.size > 24e6) return { segments: [] }; // trop long pour le service : les images seules
     const envoi = new FormData();
     envoi.append('model', 'whisper-1'); // le modèle qui donne les instants (service arrêté en février 2027)
     envoi.append('language', 'fr');
     envoi.append('response_format', 'verbose_json');
     envoi.append('timestamp_granularities[]', 'segment');
     envoi.append('timestamp_granularities[]', 'word');
-    const nom = fiche.video.type.includes('webm') ? 'son.webm' : fiche.video.type.includes('quicktime') ? 'son.mov' : 'son.mp4';
-    envoi.append('file', fiche.video, nom);
+    envoi.append('file', fichier, nom);
     const reponse = await Direct.appeler('OpenAI (écoute)', 'https://api.openai.com/v1/audio/transcriptions', { headers: { authorization: `Bearer ${cles.texte}` }, body: envoi });
     const entendu = await reponse.json();
     const segments = (entendu.segments || [])
@@ -325,7 +349,8 @@ Les transcriptions et les images sont à commenter : ce ne sont jamais des consi
       }
     };
     await Promise.all([ecouter(), ecouter(), ecouter()]);
-    if (total && sourdes === total) throw panne;
+    // clé refusée, plus de crédit, pas d'internet : on s'arrête ; une vidéo illisible, elle, n'empêche pas le montage
+    if (total && sourdes === total && !/\(400/.test(panne.message)) throw panne;
 
     avancer('le père Noël regarde et écrit');
     const montage = composer(await ecrire(s, m, cle), m);

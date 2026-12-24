@@ -38,7 +38,9 @@ Une équipe vient de répondre à une question sur le repas préparé par une au
     const raisons = { 401: 'refuse la clé', 402: 'n’a plus de crédit', 403: 'refuse la clé (droits manquants)', 429: 'a trop de demandes ou plus de crédit', 529: 'est surchargé' };
     const detail = (await r.text().catch(() => '')).slice(0, 200);
     console.warn(service, r.status, detail);
-    throw new Error(`${service} ${raisons[r.status] || `a refusé la demande (${r.status})`}`);
+    let pourquoi = '';
+    try { pourquoi = JSON.parse(detail).error?.message || ''; } catch { /* réponse illisible */ }
+    throw new Error(`${service} ${raisons[r.status] || `a refusé la demande (${r.status}${pourquoi ? ` : ${pourquoi.slice(0, 120)}` : ''})`}`);
   }
 
   async function ecouter(audio, cles, signal) {
